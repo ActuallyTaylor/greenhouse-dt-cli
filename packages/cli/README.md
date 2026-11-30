@@ -25,6 +25,8 @@ secrets/
 | influxdb2-admin-username
 ```
 
+> Note: passwords need to be between 8 and 27 characters
+
 2. Run `docker compose up -d` in the project root to start InfluxDB in a Docker container. This will also start the API, which is currently unused.
 
 3. Open a web browser and navigate to `http://localhost:8086/`. Use the credentials you defined in the `secrets` directory to log in.
