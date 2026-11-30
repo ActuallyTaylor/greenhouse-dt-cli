@@ -182,7 +182,14 @@ class PlantModel:
         self.environment = environment
         self.tuner = tuner
 
-    def update(self, temperature: float, humidity: float, nitrogen, moisture, light, ph_level):
+    def update(self,
+               temperature: float | int | None = None,
+               humidity: float | int | None = None,
+               nitrogen: float | int | None = None,
+               moisture: float | int | None = None,
+               light: float | int | None = None,
+               ph_level: float | int | None = None
+               ):
         """
         Provide the plant model with new true values.
         :param temperature: The temperature in degrees Celsius

@@ -78,12 +78,12 @@ class SimStats(Frame):
 
     def _update(self, frame_no):
         super()._update(frame_no)
-        self.temp_value.text = f"{self.state.temperature:.1f} °F"
-        self.humid_value.text = f"{100*self.state.humidity:.0f}%"
-        self.light_value.text = f"{self.state.light:.1f} mol/sqm/day"
-        self.moist_value.text = f"{100*self.state.moisture:.0f}%"
-        self.nit_value.text = f"{self.state.nitrogen:.1f} mg/kg"
-        self.ph_value.text = f"{self.state.ph_level:.1f}"
+        self.temp_value.text = f"{self.state.plant_model.environment.temperature:.1f} °F"
+        self.humid_value.text = f"{100*self.state.plant_model.environment.relative_humidity:.0f}%"
+        self.light_value.text = f"{self.state.plant_model.environment.light:.1f} mol/sqm/day"
+        self.moist_value.text = f"{100*self.state.plant_model.environment.moisture:.0f}%"
+        self.nit_value.text = f"{self.state.plant_model.environment.nitrogen:.1f} mg/kg"
+        self.ph_value.text = f"{self.state.plant_model.environment.ph_level:.1f}"
         self.stress_value.text = f"{self.state.stress:.1f}"
 
 
