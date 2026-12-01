@@ -320,10 +320,14 @@ version = "0.1.0"
 source = { editable = "packages/digital_twin" }
 dependencies = [
     { name = "greenhouse-lib" },
+    { name = "matplotlib" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "greenhouse-lib", editable = "packages/greenhouse_lib" }]
+requires-dist = [
+    { name = "greenhouse-lib", editable = "packages/greenhouse_lib" },
+    { name = "matplotlib", specifier = ">=3.11.2" },
+]
 
 [[package]]
 name = "dnspython"

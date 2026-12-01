@@ -57,7 +57,7 @@ class BasicDepletionStrategy(DepletionStrategy):
         ### Nitrogen ###
         if nitrogen_deviation > 0:
             # High nitrogen stresses the plant and makes water update slower
-            water_mult *= max(0.0, 1 - 0.3 * nitrogen_deviation)
+            nitrogen_mult *= max(0.0, 1 - 0.3 * nitrogen_deviation)
 
         # Low VPD/light deviations can push multipliers negative, so clamp them before subtracting.
         water_mult = max(0.0, water_mult)

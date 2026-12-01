@@ -21,7 +21,7 @@ class BasicGrowthStrategy(GrowthStrategy):
             environment.moisture += nutrient_pump_bonus_pack.moisture.random()
             environment.nitrogen += nutrient_pump_bonus_pack.nitrogen.random()
 
-        water_pump_bonus_pack = self.water_pump_behavior.pack_for(decision.nutrient_pump)
+        water_pump_bonus_pack = self.water_pump_behavior.pack_for(decision.water_pump)
 
         if water_pump_bonus_pack:
             environment.moisture += water_pump_bonus_pack.moisture.random()
