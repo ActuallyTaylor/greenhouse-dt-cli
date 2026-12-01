@@ -63,8 +63,6 @@ class BasicDepletionStrategy(DepletionStrategy):
         water_mult = max(0.0, water_mult)
         nitrogen_mult = max(0.0, nitrogen_mult)
 
-        print(f"Water Mult: {water_mult}, Nitrogen Mult: {nitrogen_mult}")
-
         environment.moisture = max(0.0, environment.moisture - water_mult)
         environment.nitrogen = max(0.0, environment.nitrogen - nitrogen_mult)
 
