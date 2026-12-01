@@ -47,11 +47,11 @@ class BasicActionStrategy(ActionStrategy):
         nitrogen_out_of_range = percentage_out_of_range(self.nitrogen, self.plant.nitrogen.min, self.plant.nitrogen.max)
 
         # Calculates how far out of the preferred nitrogen range we are.
-        if nitrogen_out_of_range >= 100:
+        if nitrogen_out_of_range >= 50:
             return PumpControlOutput.NONE
-        elif nitrogen_out_of_range >= 75:
+        elif nitrogen_out_of_range >= 0:
             return PumpControlOutput.SHORT
-        elif nitrogen_out_of_range >= 50:
+        elif nitrogen_out_of_range >= -50:
             return PumpControlOutput.MEDIUM
         else:
             return PumpControlOutput.LONG
