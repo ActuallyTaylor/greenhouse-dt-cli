@@ -61,13 +61,12 @@ class BasicActionStrategy(ActionStrategy):
         vapor_pressure_deficit = vpd(self.temperature, self.relative_humidity)
         vpd_out_of_range = percentage_out_of_range(vapor_pressure_deficit, self.plant.vpd.min, self.plant.vpd.max)
 
-        # In the case of VPD, low VPD means there is already enough water in the soil. In the case of a high VPD, there is not enough wateri n the system.
-        if vpd_out_of_range >= 75:
-            return PumpControlOutput.LONG
-        elif vpd_out_of_range >= 50:
-            return PumpControlOutput.MEDIUM
-        elif vpd_out_of_range >= 25:
+        # In the case of VPD, low VPD means there is already enough water in the soil.
+        # In the case of a high VPD, there is not enough water in the system.
+        if vpd_out_of_range >= 100:
             return PumpControlOutput.SHORT
+        elif vpd_out_of_range <= 0:
+            return PumpControlOutput.NONE
         else:
             return PumpControlOutput.NONE
 
@@ -75,11 +74,11 @@ class BasicActionStrategy(ActionStrategy):
         moisture_out_of_range = percentage_out_of_range(self.moisture, self.plant.moisture.min, self.plant.moisture.max)
 
         # Calculates how far out of the preferred moisture range we are.
-        if moisture_out_of_range >= 100:
+        if moisture_out_of_range >= 50:
             return PumpControlOutput.NONE
-        elif moisture_out_of_range >= 75:
+        elif moisture_out_of_range >= 25:
             return PumpControlOutput.SHORT
-        elif moisture_out_of_range >= 50:
+        elif moisture_out_of_range >= -50:
             return PumpControlOutput.MEDIUM
         else:
             return PumpControlOutput.LONG
@@ -98,13 +97,17 @@ class BasicActionStrategy(ActionStrategy):
         # Nitrogen decision
         nutrient_pump_votes.append(self.make_nitrogen_decision())
 
-        water_pump_counts = Counter(water_pump_votes)
-        water_pump_decisions = sorted(water_pump_votes, key=lambda x: -water_pump_counts[x])
-
-        nutrient_pump_counts = Counter(nutrient_pump_votes)
-        nutrient_pump_decisions = sorted(nutrient_pump_votes, key=lambda x: -nutrient_pump_counts[x])
+        water_pump_decisions = sorted(water_pump_votes, key=lambda member: -member.value)
+        nutrient_pump_decisions = sorted(nutrient_pump_votes, key=lambda member: -member.value)
 
         selected_water_pump_decision = water_pump_decisions[0]
         selected_nutrient_pump_decision = nutrient_pump_decisions[0]
+
+        # Vote based decision-making, good if we had more than two or one inputs into the votes.
+        # water_pump_counts = Counter(water_pump_votes)
+        # water_pump_decisions = sorted(water_pump_votes, key=lambda x: -water_pump_counts[x])
+        #
+        # nutrient_pump_counts = Counter(nutrient_pump_votes)
+        # nutrient_pump_decisions = sorted(nutrient_pump_votes, key=lambda x: -nutrient_pump_counts[x])
 
         return DecisionOutput(selected_water_pump_decision, selected_nutrient_pump_decision, light_decision)
