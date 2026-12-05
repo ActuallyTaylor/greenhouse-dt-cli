@@ -28,7 +28,7 @@ class SimStats(Frame):
 
         self.add_layout(layout)
         layout.add_widget(Label("Temperature"), 0)
-        self.temp_value = Label("71 °F", name="value_temperature")
+        self.temp_value = Label("71 °C", name="value_temperature")
         layout.add_widget(self.temp_value, 1)
         
         layout.add_widget(Label("Humidity"), 0)
@@ -78,12 +78,12 @@ class SimStats(Frame):
 
     def _update(self, frame_no):
         super()._update(frame_no)
-        self.temp_value.text = f"{self.state.temperature:.1f} °F"
-        self.humid_value.text = f"{100*self.state.humidity:.0f}%"
-        self.light_value.text = f"{self.state.light:.1f} mol/sqm/day"
-        self.moist_value.text = f"{100*self.state.moisture:.0f}%"
-        self.nit_value.text = f"{self.state.nitrogen:.1f} mg/kg"
-        self.ph_value.text = f"{self.state.ph_level:.1f}"
+        self.temp_value.text = f"{self.state.plant_model.environment.temperature:.1f} °C"
+        self.humid_value.text = f"{self.state.plant_model.environment.relative_humidity:.0f}%"
+        self.light_value.text = f"{self.state.plant_model.environment.light:.1f} mol/sqm/day"
+        self.moist_value.text = f"{self.state.plant_model.environment.moisture:.0f}%"
+        self.nit_value.text = f"{self.state.plant_model.environment.nitrogen:.1f} mg/kg"
+        self.ph_value.text = f"{self.state.plant_model.environment.ph_level:.1f}"
         self.stress_value.text = f"{self.state.stress:.1f}"
 
 
@@ -158,7 +158,6 @@ class Controls(Frame):
 
 class PumpSprite(Sprite):
     def __init__(self, screen, path, state: CLIState):
-
         self.stopped_frame = ColourImageFile(screen, 
                                     "packages/cli/src/cli/assets/pump_0.png",  
                                     round(screen.height*0.2), 
@@ -225,11 +224,11 @@ class PlantSprite(Sprite):
 
         health = self.state.get_health()
 
-        if health > 20:
+        if health > 1:
             self._renderer_dict["default"] = self.img_dead
-        elif health > 10:
+        elif health > 0.5:
             self._renderer_dict["default"] = self.img_unhealthy
-        elif health :
+        elif health:
             self._renderer_dict["default"] = self.img_healthy
 
 

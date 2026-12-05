@@ -17,5 +17,6 @@ class ApiPumpAsset (ActuatorAsset):
 
 
 class ApiShelfAsset(BaseModel):
+    id: int
     temp_humid_sensor: int
     pots: list[int]
