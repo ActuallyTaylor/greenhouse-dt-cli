@@ -32,6 +32,7 @@ version = "0.1.0"
 source = { editable = "packages/api" }
 dependencies = [
     { name = "apiflask" },
+    { name = "digital-twin" },
     { name = "flask" },
     { name = "greenhouse-lib" },
     { name = "pydantic" },
@@ -40,6 +41,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "apiflask", specifier = ">=3.1.3" },
+    { name = "digital-twin", editable = "packages/digital_twin" },
     { name = "flask", specifier = ">=3.1.3" },
     { name = "greenhouse-lib", editable = "packages/greenhouse_lib" },
     { name = "pydantic", specifier = ">=2.14.3" },

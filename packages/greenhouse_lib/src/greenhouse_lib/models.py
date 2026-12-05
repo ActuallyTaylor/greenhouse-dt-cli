@@ -59,7 +59,7 @@ class PumpAsset (ActuatorAsset):
 
 class ShelfAsset(BaseModel):
     id: int
-    temp_humid_sensor: TempHumiditySensorAsset
+    temp_humid_sensor: TempHumiditySensorAsset | None
     pots: list[PotAsset]
 
 

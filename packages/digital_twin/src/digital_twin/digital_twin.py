@@ -1,12 +1,16 @@
 import shelve
+from dataclasses import dataclass
 
 from greenhouse_lib.db_interface import InfluxDBInterface
-from greenhouse_lib.models import GreenhouseAsset, LightSensorAsset, LightSwitchAsset, ShelfAsset
+from greenhouse_lib.model.models import PlantModel
+from greenhouse_lib.models import GreenhouseAsset, LightSensorAsset, LightSwitchAsset, ShelfAsset, PotAsset
 from greenhouse_lib.repeat_timer_task import RepeatTimerTask
 
 
-
 class DigitalTwin:
+    """
+    A digital twin with an internal MAPE-K loop for predicting the health of plants within a physical greenhouse.
+    """
     step_timer: RepeatTimerTask
 
     light_sensor: LightSensorAsset
@@ -15,6 +19,10 @@ class DigitalTwin:
     shelves: list[ShelfAsset]
 
     greenhouse: GreenhouseAsset
+
+    simulations: dict[tuple[int, int], PlantModel]
+
+    available_decisions: dict[tuple[int, int], PlantModel]
 
     def __init__(self):
         self.db_interface = InfluxDBInterface()
@@ -34,8 +42,7 @@ class DigitalTwin:
 
     def monitor(self):
         """
-        Read data from InfluxDB and update the environment
-        :return:
+        Read data from InfluxDB and update the asset digital twin's asset models.
         """
 
         total_light_measurements = 0
@@ -43,8 +50,8 @@ class DigitalTwin:
 
         for shelf in self.greenhouse.shelves:
             # Because of a limitation in our implementation of the CLI (and a lack of time atm) we are averaging
-            # temperature and humidity values from each of the plants on a shelf. In a future implementation, this should
-            # be altered to take a shelf only temperature and humidity reading from just a shelf.
+            # temperature and humidity values from each of the plants on a shelf. In a future implementation, this
+            # should be altered to take a shelf only temperature and humidity reading from just a shelf.
             total_temperature_measurements = 0
             total_temperature = 0
 
@@ -54,18 +61,18 @@ class DigitalTwin:
             for pot in shelf.pots:
                 data = self.db_interface.read_snapshot(shelf.id, pot.id)
 
-                if data.moisture:
+                if data.moisture and pot.moisture_sensor.sensor_value != data.moisture:
                     pot.moisture_sensor.sensor_value = data.moisture
                 else:
                     print(f"Failed to retrieve moisture for pot {pot.id} on shelf {shelf.id}")
 
-                if data.nitrogen:
+                if data.nitrogen and pot.nitrogen_sensor.sensor_value != data.nitrogen:
                     pot.nitrogen_sensor.sensor_value = data.nitrogen
                 else:
                     print(f"Failed to retrieve nitrogen for pot {pot.id} on shelf {shelf.id}")
 
-                if data.ph_level:
-                    pot.nitrogen_sensor.sensor_value = data.ph_level
+                if data.ph_level and pot.ph_sensor.sensor_value != data.ph_level:
+                    pot.ph_sensor.sensor_value = data.ph_level
                 else:
                     print(f"Failed to retrieve the ph level for pot {pot.id} on shelf {shelf.id}")
 
@@ -90,16 +97,75 @@ class DigitalTwin:
             average_temperature = total_temperature / total_temperature_measurements
             average_humidity = total_humidity / total_humidity_measurements
 
-            shelf.temp_humid_sensor.temperature_value = average_temperature
-            shelf.temp_humid_sensor.humidity_value = average_humidity
+            if shelf.temp_humid_sensor:
+                if average_temperature != shelf.temp_humid_sensor.temperature_value:
+                    shelf.temp_humid_sensor.temperature_value = average_temperature
 
-        self.greenhouse.light_sensor.sensor_value = total_light_measurements
+                if average_humidity != shelf.temp_humid_sensor.humidity_value:
+                    shelf.temp_humid_sensor.humidity_value = average_humidity
+            else:
+                print(f"Not updating temperature and humidity for shelf {shelf.id}, no sensor created")
+
+        if self.greenhouse.light_sensor.sensor_value != total_light_measurements:
+            self.greenhouse.light_sensor.sensor_value = total_light_measurements
 
     def analyze(self):
-        pass
+        """
+        Analyze the current asset models and update the simulation with any drifted values.
 
-    def predict(self):
-        pass
+        Diverging from normal MAPE-K, this analyze loop does perform state updates that resemble an adaptive action.
+        Drift correction is applied, which matches the digital twin's simulation values to the real world, giving it
+        a better baseline to start from for it's planning.
+        """
+        # The light level is a greenhouse level variable, so get it once here.
+        greenhouse_light_level = self.greenhouse.light_sensor.sensor_value
 
-    def execute(self):
-        pass
+        # Analyze and half plan loop. Looks at all of the assets we monitored in the previous steps and apply
+        # the drift control adaptive action.
+        for shelf in self.greenhouse.shelves:
+            # Humidity and temperature are shelf level variables, so get them once here
+            shelf_temperature = self.greenhouse.light_sensor.sensor_value
+            shelf_humidity = self.greenhouse.light_sensor.sensor_value
+
+            for pot in shelf.pots:
+                # Get the simulation that corresponds to this shelf and pot
+                simulation = self.simulations.get((shelf.id, pot.id))
+
+                if simulation:
+                    # Analyze the sensors to figure out how far our internal simulation has drifted from the real
+                    # values detected by the sensors on the plants.
+                    temperature_drift = shelf_temperature - simulation.environment.temperature
+                    humidity_drift = shelf_humidity - simulation.environment.relative_humidity
+
+                    nitrogen_drift = pot.nitrogen_sensor.sensor_value - simulation.environment.nitrogen
+                    moisture_drift = pot.moisture_sensor.sensor_value - simulation.environment.moisture
+                    ph_drift = pot.ph_sensor.sensor_value - simulation.environment.ph_level
+                    light_drift = greenhouse_light_level - simulation.environment.light
+
+                    # MARK: Adaptive Action -> Apply drift correction to the parts of the simulation that are incorrect.
+                    simulation.update_with_deltas(temperature_drift, humidity_drift, nitrogen_drift, moisture_drift,
+                                                  light_drift, ph_drift)
+
+                    # Update the simulation with the values we have just corrected. This predicts the current state of
+                    # the plant, and will allow our plan loop to pick the right actions.
+                    simulation.step()
+                else:
+                    print(f"No simulation has been created for pot {pot.id} on shelf {shelf.id}")
+
+    def plan_and_execute(self):
+        """
+        A combined plan and execution loop.
+        - Plan: Run the simulation and decide what the next best action for the health of the plant is
+        - Execute: Store the value for the physical twin to pick up and execute locally.
+        """
+        for shelf in self.greenhouse.shelves:
+            for pot in shelf.pots:
+                # Get the simulation that corresponds to this shelf and pot
+                simulation = self.simulations.get((shelf.id, pot.id))
+
+                if simulation:
+                    # Plan
+                    simulation.decide()
+
+                    # Execute
+                    # MARK: Adaptive Action -> Adaptive Control
