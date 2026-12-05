@@ -224,11 +224,11 @@ class PlantSprite(Sprite):
 
         health = self.state.get_health()
 
-        if health > 20:
+        if health > 1:
             self._renderer_dict["default"] = self.img_dead
-        elif health > 10:
+        elif health > 0.5:
             self._renderer_dict["default"] = self.img_unhealthy
-        elif health :
+        elif health:
             self._renderer_dict["default"] = self.img_healthy
 
 

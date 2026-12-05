@@ -38,11 +38,17 @@ class DigitalTwin:
         :return:
         """
 
-        for shelf in self.shelves:
+        total_light_measurements = 0
+        total_light_value = 0
+
+        for shelf in self.greenhouse.shelves:
             # Because of a limitation in our implementation of the CLI (and a lack of time atm) we are averaging
             # temperature and humidity values from each of the plants on a shelf. In a future implementation, this should
             # be altered to take a shelf only temperature and humidity reading from just a shelf.
+            total_temperature_measurements = 0
             total_temperature = 0
+
+            total_humidity_measurements = 0
             total_humidity = 0
 
             for pot in shelf.pots:
@@ -64,20 +70,30 @@ class DigitalTwin:
                     print(f"Failed to retrieve the ph level for pot {pot.id} on shelf {shelf.id}")
 
                 if data.temperature:
+                    total_temperature_measurements += 1
                     total_temperature += data.temperature
                 else:
                     print(f"Failed to retrieve temperature for pot {pot.id} on shelf {shelf.id}")
 
                 if data.humidity:
+                    total_humidity_measurements += 1
                     total_humidity += data.humidity
                 else:
                     print(f"Failed to retrieve humidity for pot {pot.id} on shelf {shelf.id}")
 
-            average_temperature = total_temperature / len(shelf.pots)
-            average_humidity = total_humidity / len(shelf.pots)
+                if data.light:
+                    total_light_measurements += 1
+                    total_light_value += data.light
+                else:
+                    print(f"Failed to retrieve light for pot {pot.id} on shelf {shelf.id}")
+
+            average_temperature = total_temperature / total_temperature_measurements
+            average_humidity = total_humidity / total_humidity_measurements
 
             shelf.temp_humid_sensor.temperature_value = average_temperature
             shelf.temp_humid_sensor.humidity_value = average_humidity
+
+        self.greenhouse.light_sensor.sensor_value = total_light_measurements
 
     def analyze(self):
         pass

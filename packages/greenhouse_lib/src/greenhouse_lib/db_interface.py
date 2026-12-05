@@ -47,48 +47,62 @@ class InfluxDBInterface:
         write_api = self.client.write_api(write_options=SYNCHRONOUS)
 
         points = []
-        points.append(
-            Point("stress")
-            .tag("shelf", snapshot.shelf)
-            .tag("pot", snapshot.pot)
-            .field("stress", snapshot.stress)
-        )
-        points.append(
-            Point("temperature")
-            .tag("shelf", snapshot.shelf)
-            .tag("pot", snapshot.pot)
-            .field("temperature", snapshot.temperature)
-        )
-        points.append(
-            Point("humidity")
-            .tag("shelf", snapshot.shelf)
-            .tag("pot", snapshot.pot)
-            .field("humidity", snapshot.humidity)
-        )
-        points.append(
-            Point("nitrogen")
-            .tag("shelf", snapshot.shelf)
-            .tag("pot", snapshot.pot)
-            .field("nitrogen", snapshot.nitrogen)
-        )
-        points.append(
-            Point("moisture")
-            .tag("shelf", snapshot.shelf)
-            .tag("pot", snapshot.pot)
-            .field("moisture", snapshot.moisture)
-        )
-        points.append(
-            Point("light")
-            .tag("shelf", snapshot.shelf)
-            .tag("pot", snapshot.pot)
-            .field("light", snapshot.light)
-        )
-        points.append(
-            Point("ph_level")
-            .tag("shelf", snapshot.shelf)
-            .tag("pot", snapshot.pot)
-            .field("ph_level", snapshot.ph_level)
-        )
+
+        if snapshot.stress:
+            points.append(
+                Point("stress")
+                .tag("shelf", snapshot.shelf)
+                .tag("pot", snapshot.pot)
+                .field("stress", float(snapshot.stress))
+            )
+
+        if snapshot.temperature:
+            points.append(
+                Point("temperature")
+                .tag("shelf", snapshot.shelf)
+                .tag("pot", snapshot.pot)
+                .field("temperature", float(snapshot.temperature))
+            )
+
+        if snapshot.humidity:
+            points.append(
+                Point("humidity")
+                .tag("shelf", snapshot.shelf)
+                .tag("pot", snapshot.pot)
+                .field("humidity", float(snapshot.humidity))
+            )
+
+        if snapshot.nitrogen:
+            points.append(
+                Point("nitrogen")
+                .tag("shelf", snapshot.shelf)
+                .tag("pot", snapshot.pot)
+                .field("nitrogen", float(snapshot.nitrogen))
+            )
+
+        if snapshot.moisture:
+            points.append(
+                Point("moisture")
+                .tag("shelf", snapshot.shelf)
+                .tag("pot", snapshot.pot)
+                .field("moisture", float(snapshot.moisture))
+            )
+
+        if snapshot.light:
+            points.append(
+                Point("light")
+                .tag("shelf", snapshot.shelf)
+                .tag("pot", snapshot.pot)
+                .field("light", float(snapshot.light))
+            )
+
+        if snapshot.ph_level:
+            points.append(
+                Point("ph_level")
+                .tag("shelf", snapshot.shelf)
+                .tag("pot", snapshot.pot)
+                .field("ph_level", float(snapshot.ph_level))
+            )
 
         try:
             write_api.write(bucket=self.bucket, org=self.org, record=points)
