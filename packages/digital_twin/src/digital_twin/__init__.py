@@ -58,7 +58,7 @@ water_pump_parameters = PumpPack(
 
 def main():
     db_interface = InfluxDBInterface()
-    print(db_interface.read_snapshot(1, 1))
+    print(db_interface.read_active_plants())
     # basic_action_strategy = BasicActionStrategy(tomato_parameters)
     # basic_growth_strategy = BasicGrowthStrategy(tomato_parameters, water_pump_parameters, nutrient_pump_parameters)
     # basic_depletion_strategy = BasicDepletionStrategy(tomato_parameters)

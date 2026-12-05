@@ -1,9 +1,11 @@
 import shelve
+from collections import Counter
 from dataclasses import dataclass
+from zoneinfo import available_timezones
 
 from greenhouse_lib.db_interface import InfluxDBInterface
-from greenhouse_lib.model.models import PlantModel
-from greenhouse_lib.models import GreenhouseAsset, LightSensorAsset, LightSwitchAsset, ShelfAsset, PotAsset
+from greenhouse_lib.model.models import PlantModel, PumpControlOutput
+from greenhouse_lib.models import GreenhouseAsset, LightSensorAsset, LightSwitchAsset, ShelfAsset, PotAsset, PumpAsset
 from greenhouse_lib.repeat_timer_task import RepeatTimerTask
 
 
@@ -22,7 +24,7 @@ class DigitalTwin:
 
     simulations: dict[tuple[int, int], PlantModel]
 
-    available_decisions: dict[tuple[int, int], PlantModel]
+    available_decisions: dict[tuple[int, int], tuple[PumpControlOutput, PumpControlOutput]]
 
     def __init__(self):
         self.db_interface = InfluxDBInterface()
@@ -142,6 +144,8 @@ class DigitalTwin:
                     ph_drift = pot.ph_sensor.sensor_value - simulation.environment.ph_level
                     light_drift = greenhouse_light_level - simulation.environment.light
 
+                    # TODO: Publish these drift numbers to influxdb
+
                     # MARK: Adaptive Action -> Apply drift correction to the parts of the simulation that are incorrect.
                     simulation.update_with_deltas(temperature_drift, humidity_drift, nitrogen_drift, moisture_drift,
                                                   light_drift, ph_drift)
@@ -158,6 +162,8 @@ class DigitalTwin:
         - Plan: Run the simulation and decide what the next best action for the health of the plant is
         - Execute: Store the value for the physical twin to pick up and execute locally.
         """
+        light_decision_votes: list[bool] = []
+
         for shelf in self.greenhouse.shelves:
             for pot in shelf.pots:
                 # Get the simulation that corresponds to this shelf and pot
@@ -165,7 +171,16 @@ class DigitalTwin:
 
                 if simulation:
                     # Plan
-                    simulation.decide()
+                    decision = simulation.decide()
 
-                    # Execute
                     # MARK: Adaptive Action -> Adaptive Control
+                    self.available_decisions[(shelf.id, pot.id)] = (decision.water_pump, decision.nutrient_pump)
+
+                    light_decision_votes.append(decision.light_on)
+
+        # Count the votes for turning the lights on or off.
+        light_counts = Counter(light_decision_votes)
+        light_decision = sorted(light_decision_votes, key=lambda x: -light_counts[x])[0]
+
+        # MARK: Adaptive Action -> Adaptive Control
+        self.greenhouse.light_switch.power_state = light_decision

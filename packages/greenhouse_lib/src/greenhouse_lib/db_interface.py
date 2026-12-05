@@ -140,3 +140,28 @@ class InfluxDBInterface:
             light=get_value("light"),
             ph_level=get_value("ph_level")
         )
+
+    def read_active_plants(self):
+        """
+        Retrieves a list of active plants and the shelves they are on.
+        :return:
+        """
+        query_api = self.client.query_api()
+
+        query = f"""
+        from(bucket: "greenhouse")
+          |> range(start: -24h)
+          |> group(columns: ["shelf", "pot"])
+          |> last()
+          |> keep(columns: ["shelf", "pot", "_time"])
+          |> group()     
+        """
+
+        result = query_api.query(org=self.org, query=query)
+
+        results = []
+        for table in result:
+          for record in table.records:
+            results.append((record['shelf'], record['pot']))
+
+        print(results)
