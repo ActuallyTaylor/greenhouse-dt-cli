@@ -19,12 +19,13 @@ class PlantSnapshot:
     shelf: int
     pot: int
     stress: float | int | None
-    temperature: float | int | None
-    humidity: float | int | None
     nitrogen: float | int | None
     moisture: float | int | None
     light: float | int | None
     ph_level: float | int | None
+
+    temperature: float | int | None
+    humidity: float | int | None
 
 class InfluxDBInterface:
 

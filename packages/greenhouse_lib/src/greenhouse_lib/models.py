@@ -19,10 +19,10 @@ class PlantAsset(BaseModel):
 class PotAsset(BaseModel):
     id: int
     plant: PlantAsset
-    moisture_sensor: MoistureSensorAsset
-    moisture: float
     pump: PumpAsset
-    health_sensor: HealthSensorAsset
+    moisture_sensor: MoistureSensorAsset
+    nitrogen_sensor: NitrogenSensorAsset
+    ph_sensor: PHSensorAsset
 
 
 class SensorAsset(BaseModel): 
@@ -47,12 +47,6 @@ class PHSensorAsset(SensorAsset):
 class NitrogenSensorAsset(SensorAsset):
     pass
 
-class HealthSensorAsset(SensorAsset):
-    pass
-
-class NutrientSensorAsset(SensorAsset):
-    pass
-
 class ActuatorAsset(BaseModel):
     id: int
     power_state: bool
@@ -64,6 +58,7 @@ class PumpAsset (ActuatorAsset):
     pot: PotAsset
 
 class ShelfAsset(BaseModel):
+    id: int
     temp_humid_sensor: TempHumiditySensorAsset
     pots: list[PotAsset]
 
