@@ -66,8 +66,7 @@ def greenhouse(screen: Screen):
     basic_depletion_strategy = BasicDepletionStrategy(tomato_parameters)
 
     plant_environment = PlantEnvironment()
-
-    plant_environment.update(71, 0.6, 30, 0.6, 500, 6.6)
+    plant_environment.update(21, 60, 30, 60, 500, 6.6)
 
     local_plant_model = PlantModel(tomato_parameters, basic_action_strategy, basic_growth_strategy, basic_depletion_strategy, environment=plant_environment)
 

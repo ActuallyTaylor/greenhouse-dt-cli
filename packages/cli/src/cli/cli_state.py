@@ -79,7 +79,7 @@ class CLIState:
         self.db_interface = InfluxDBInterface()
         self.db_connected = True
 
-        self.sim_timer = RepeatTimerTask(8, self.step)
+        self.sim_timer = RepeatTimerTask(1, self.step)
         self.last_timer_count = 0
 
     def step(self):
@@ -89,7 +89,7 @@ class CLIState:
         # Update the CLI state's stress
         self.stress = self.plant_model.stress()
 
-        snapshot = PlantSnapshot(self.shelf_id, 
+        snapshot = PlantSnapshot(self.shelf_id,
                                  self.pot_id, 
                                  self.stress, 
                                  self.plant_model.environment.temperature,
