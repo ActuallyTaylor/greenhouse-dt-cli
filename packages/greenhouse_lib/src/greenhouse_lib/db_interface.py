@@ -1,5 +1,6 @@
 import sys
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import dotenv
 from influxdb_client.client.influxdb_client import InfluxDBClient
@@ -8,11 +9,15 @@ from influxdb_client.client.write_api import SYNCHRONOUS
 
 from urllib3.exceptions import NewConnectionError
 
-from greenhouse_lib.models import PotAsset, ShelfAsset
+
+class ActivePlant(NamedTuple):
+    shelf: int
+    pot: int
 
 
 class DBConnectionError(Exception):
     pass
+
 
 @dataclass
 class PlantSnapshot:
@@ -141,7 +146,7 @@ class InfluxDBInterface:
             ph_level=get_value("ph_level")
         )
 
-    def read_active_plants(self):
+    def read_active_plants(self) -> list[ActivePlant]:
         """
         Retrieves a list of active plants and the shelves they are on.
         :return:
@@ -154,14 +159,18 @@ class InfluxDBInterface:
           |> group(columns: ["shelf", "pot"])
           |> last()
           |> keep(columns: ["shelf", "pot", "_time"])
-          |> group()     
+          |> group()
         """
 
         result = query_api.query(org=self.org, query=query)
 
-        results = []
+        results: list[ActivePlant] = []
         for table in result:
-          for record in table.records:
-            results.append((record['shelf'], record['pot']))
+            for record in table.records:
+                # Get the shelf and pot from the query
+                shelf: int = record["shelf"]
+                pot: int = record["pot"]
 
-        print(results)
+                results.append(ActivePlant(shelf, pot))
+
+        return results

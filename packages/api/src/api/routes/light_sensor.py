@@ -1,7 +1,6 @@
 from apiflask import APIBlueprint
 from pydantic import BaseModel, Field
 
-from api import TwinSingleton
 from greenhouse_lib.models import LightSensorAsset
 
 light_sensor_bp = APIBlueprint('light_sensor_api', __name__)
