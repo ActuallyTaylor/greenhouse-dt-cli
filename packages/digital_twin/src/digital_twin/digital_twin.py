@@ -28,7 +28,8 @@ class DigitalTwin:
         self.db_interface = InfluxDBInterface()
 
         self.step_timer = RepeatTimerTask(1, self.step)
-
+        self.step_timer.run()
+        
         self.light_sensor = LightSensorAsset(id=0, sensor_value=500)
         self.light_switch = LightSwitchAsset(id=0, power_state=False)
 
