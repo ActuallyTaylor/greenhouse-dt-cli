@@ -3,47 +3,8 @@ from greenhouse_lib.model.utility import percentage_out_of_range, vpd, deviation
 
 
 class BasicDepletionStrategy(DepletionStrategy):
-    # Stores network parameters, as well as memory of last forward pass for backpropagation
-    moisture = 0
-    nitrogen = 0
-
     base_moisture_loss = 0.5  # % per step
     base_nitrogen_loss = 0.2  # ppm per step
-
-    weight_vapor = 1.0
-    bias_vapor = 1.0
-
-    weight_light_h2o = 1.0
-    bias_light_h2o = 1.0
-
-    weight_moisture_h2o_1 = 0.5
-    weight_moisture_h2o_2 = 2.0
-    weight_moisture_h2o_3 = 2.0
-    bias_moisture_h2o = 1.0
-    
-    weight_nitrogen_h2o = -0.3
-    bias_nitrogen_h2o = 1.0
-    
-    __wf1 = 0
-    __wf2 = 0
-    __wf3 = 0
-    __wf4 = 0
-    __wf5 = 0
-    __wf6 = 0
-    __wf7 = 0
-    __wf8 = 0
-    __wf9 = 0
-
-    weight_moisture_n2 = 1.0
-    bias_moisture_n2 = 1.0
-
-    weight_light_n2 = 1.0
-    bias_light_n2 = 1.0
-
-    __nf1 = 0
-    __nf2 = 0
-    __nf3 = 0
-
 
     def __init__(self, plant: PlantParameters, base_moisture_loss: float = 0.5, base_nitrogen_loss: float = 0.2):
         super().__init__(plant)
@@ -51,131 +12,62 @@ class BasicDepletionStrategy(DepletionStrategy):
         self.base_nitrogen_loss = base_nitrogen_loss
 
     def step(self, environment: PlantEnvironment):
-        """
-        Combines environmental factors and internal model parameters to predict how much moisture and nitrogen are consumed this step
-        Refer to the included network diagrams for more details
-        """
-
         # Make an explicit copy of the environment, python does this automatically, but it is hidden behavior.
         environment = environment
 
-        self.moisture = environment.moisture
-        self.nitrogen = environment.nitrogen
-
-        self.light_deviation = deviation(
+        light_deviation = deviation(
             percentage_out_of_range(environment.light, self.plant.light.min, self.plant.light.max))
-        self.nitrogen_deviation = deviation(
+        nitrogen_deviation = deviation(
             percentage_out_of_range(environment.nitrogen, self.plant.nitrogen.min, self.plant.nitrogen.max))
-        self.moisture_deviation = deviation(
+        moisture_deviation = deviation(
             percentage_out_of_range(environment.moisture, self.plant.moisture.min, self.plant.moisture.max))
 
         vapor_pressure_deficit = vpd(environment.temperature, environment.relative_humidity)
-        self.vpd_deviation = deviation(
+        vpd_deviation = deviation(
             percentage_out_of_range(vapor_pressure_deficit, self.plant.vpd.min, self.plant.vpd.max))
+
+        # TODO: Move out magic numbers
+
+        print(moisture_deviation)
+
+        # Baseline water loss
+        water_mult = self.base_moisture_loss
+        nitrogen_mult = self.base_nitrogen_loss
 
         ### VPD ###
         # A high VPD will lose water quicker. So multiply by 1 + vpd to increase the multiplier. A lower vpd will reduce the water multiple.
-        self.__wf1 = (self.bias_vapor + (self.weight_vapor * self.vpd_deviation))
-        self.__wf2 = self.base_moisture_loss * self.__wf1
+        water_mult *= (1 + vpd_deviation)
 
         ### Light ###
         # High light means more photosynthesis, so water and nitrogen deplete quicker. Low light, less depletion.
-        self.__wf3 = (self.bias_light_h2o + (self.weight_light_h2o * self.light_deviation))
-        self.__wf4 = self.__wf2 * self.__wf3
-
-        self.__nf1 = (self.bias_light_n2 + (self.weight_light_n2 * self.light_deviation))
-        self.__nf2 = self.base_nitrogen_loss * self.__nf1
+        water_mult *= (1 + light_deviation)
+        nitrogen_mult *= (1 + light_deviation)
 
         ### Moisture ###
-        self.__wf6 = 1
-        self.__wf7 = 1
-        self.__wf8 = 1
-        if self.moisture_deviation > 0:
+        if moisture_deviation > 0:
             # Waterlogged roots, so they uptake less water and nitrogen leaches out of the soil.
-            self.__wf5 = max(0.0, self.bias_moisture_h2o - (self.weight_moisture_h2o_1 * self.moisture_deviation))
-            self.__wf6 = self.__wf4 * self.__wf5
-
+            water_mult *= max(0.0, 1 - 0.5 * moisture_deviation)
             # If there is extra water, it will evaporate out
-            self.__wf7 = self.weight_moisture_h2o_2 * self.moisture_deviation
-            self.__wf8 = self.__wf6 + self.__wf7
-        elif self.moisture_deviation < 0:
+            water_mult += 2.0 * moisture_deviation
+
+            nitrogen_mult *= (1 + moisture_deviation)
+
+        elif moisture_deviation < 0:
             # Soil is dry, so moisture uptake falls quickly, and less N is lost in the soil
-            self.__wf5 = max(0.0, self.bias_moisture_h2o + (self.weight_moisture_h2o_3 * self.moisture_deviation))
-            self.__wf6 = self.__wf4 * self.__wf5
-            self.__wf8 = self.__wf6
+            water_mult *= 1 + max(0.0, 2.0 * moisture_deviation)
+            nitrogen_mult *= 1 + max(0.0, moisture_deviation)
 
-        self.__nf3 = max(0.0, (self.bias_moisture_n2 + (self.weight_moisture_n2 * self.moisture_deviation)))
-
-        self.__wf9 = 1
         ### Nitrogen ###
-        if self.nitrogen_deviation > 0:
+        if nitrogen_deviation > 0:
             # High nitrogen stresses the plant and makes water update slower
-            self.__wf9 = max(0.0, self.bias_nitrogen_h2o + (self.weight_nitrogen_h2o * self.nitrogen_deviation))
+            nitrogen_mult *= max(0.0, 1 - 0.3 * nitrogen_deviation)
 
-        self.h2o_consumed_pred = self.__wf8 * self.__wf9
-        self.n2_consumed_pred = self.__nf2 * self.__nf3
 
-        environment.moisture = max(0.0, environment.moisture - self.h2o_consumed_pred)
-        environment.nitrogen = max(0.0, environment.nitrogen - self.n2_consumed_pred)
+        # Low VPD/light deviations can push multipliers negative, so clamp them before subtracting.
+        water_mult = max(0.0, water_mult)
+        nitrogen_mult = max(0.0, nitrogen_mult)
+
+        environment.moisture = max(0.0, environment.moisture - water_mult)
+        environment.nitrogen = max(0.0, environment.nitrogen - nitrogen_mult)
 
         return environment
-
-    def __backprop_moisture(self, moisture_error: float, learn_rate: float = 0.1):
-        """
-        Backpropagates error through the moisture network and updates weights and biases (scaled by the learning rate)
-        """
-        e9 = moisture_error * self.__wf8
-        self.bias_nitrogen_h2o -= e9 * learn_rate
-        self.weight_nitrogen_h2o -= e9 * self.nitrogen_deviation * learn_rate
-
-        e8 = moisture_error * self.__wf9
-
-        e5 = e8 * self.__wf4
-        self.bias_moisture_h2o -= e5 * learn_rate
-
-        if self.moisture_deviation > 0:
-            self.weight_moisture_h2o_2 -= e8 * self.moisture_deviation * learn_rate
-            self.weight_moisture_h2o_1 -= e5 * self.moisture_deviation * learn_rate
-        elif self.moisture_deviation < 0:
-            self.weight_moisture_h2o_3 -= e5 * self.moisture_deviation * learn_rate
-
-        e4 = e8 * self.__wf5
-
-        e3 = e4 * self.__wf2
-        self.bias_light_h2o -= e3 * learn_rate
-        self.weight_light_h2o -= e3 * self.light_deviation * learn_rate
-
-        e2 = e4 * self.__wf3
-        e1 = e2 * self.base_moisture_loss
-        self.bias_vapor -= e1 * learn_rate
-        self.weight_vapor -= e1 * self.vpd_deviation * learn_rate
-
-        self.base_moisture_loss -= e2 * self.__wf1
-
-
-    def __backprop_nitrogen(self, nitrogen_error: float, learn_rate: float = 0.1):
-        e3 = nitrogen_error * self.__nf2
-        self.bias_moisture_n2 -= e3 * learn_rate
-        self.weight_moisture_n2 -= e3 * self.moisture_deviation * learn_rate
-
-        e2 = nitrogen_error * self.__nf3
-        e1 = e2 * self.base_nitrogen_loss
-
-        self.bias_light_n2 -= e1 * learn_rate
-        self.weight_light_n2 -= e1 *  self.light_deviation * learn_rate
-
-        self.base_nitrogen_loss -= e2 * self.__nf1
-
-    def backprop(self, environment: PlantEnvironment, learn_rate: float = 0.1):
-        """
-        Given a new set of environment stats, calculate the error in the last prediction, 
-        propagating it back through the network and while updating weights and biases
-        """
-        moisture_actual = environment.moisture - self.moisture
-        nitrogen_actual = environment.nitrogen - self.nitrogen
-
-        moisture_error = self.h2o_consumed_pred - moisture_actual
-        nitrogen_error = self.n2_consumed_pred - nitrogen_actual
-
-        self.__backprop_moisture(moisture_error, learn_rate)
-        self.__backprop_nitrogen(nitrogen_error, learn_rate)

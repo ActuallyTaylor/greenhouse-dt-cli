@@ -1,3 +1,5 @@
+from digital_twin.learning_driver import main as learn
+
 def main() -> None:
-    print("Hello from digital twin!")
+    learn()
 

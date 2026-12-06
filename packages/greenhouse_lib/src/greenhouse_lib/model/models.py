@@ -111,6 +111,9 @@ class PlantEnvironment:
         if ph_level is not None:
             self.ph_level = ph_level
 
+    def __repr__(self) -> str:
+        return f"PlantEnv[N2: {self.nitrogen}, H2O: {self.moisture}]"
+
 
 class ActionStrategy:
     """
@@ -151,11 +154,11 @@ class GrowthStrategy:
 
 
 class PlantModelTuner:
-    light_impact: float = 1
-    nitrogen_impact: float = 1
-    moisture_impact: float = 1
-    vpd_impact: float = 1
-    ph_impact: float = 1
+    light_impact: float = 0.25
+    nitrogen_impact: float = 2
+    moisture_impact: float = 2
+    vpd_impact: float = 0.5
+    ph_impact: float = 0.25
 
 
 class PlantModel:
