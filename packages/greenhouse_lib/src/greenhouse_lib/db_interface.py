@@ -168,8 +168,8 @@ class InfluxDBInterface:
         for table in result:
             for record in table.records:
                 # Get the shelf and pot from the query
-                shelf: int = record["shelf"]
-                pot: int = record["pot"]
+                shelf: int = int(record["shelf"])
+                pot: int = int(record["pot"])
 
                 results.append(ActivePlant(shelf, pot))
 

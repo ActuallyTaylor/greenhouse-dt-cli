@@ -91,16 +91,8 @@ class API:
         for possible_plant in active_plants:
             shelf = self.greenhouse_digital_twin.greenhouse.shelf(possible_plant.shelf)
 
-            if shelf is not None:
-                pot = shelf.pot(possible_plant.pot)
-
-                if pot is None:
-                    # Pot does not exist
-                    # Get the current state of the pot on the database
-                    snapshot = self.db_interface.read_snapshot(shelf.id, possible_plant.pot)
-                    pot = self.create_pot(shelf, possible_plant.pot, snapshot)
-                    print(f"Added pot {pot.id} in shelf {shelf.id} with sensors: moisture ({pot.moisture_sensor.id}), nitrogen ({pot.nitrogen_sensor.id}, ph ({pot.ph_sensor.id}).")
-            else:
+            if shelf is None:
+                # Shelf and pot need to be created
                 # Get the current state of the pot on the database
                 snapshot = self.db_interface.read_snapshot(possible_plant.shelf, possible_plant.pot)
 
@@ -111,8 +103,18 @@ class API:
 
                 print(
                     f"Added pot {pot.id} in shelf {shelf.id} with sensors: temp & humid ({shelf.temp_humid_sensor.id}) moisture ({pot.moisture_sensor.id}), nitrogen ({pot.nitrogen_sensor.id}, ph ({pot.ph_sensor.id}).")
-                # Shelf and pot need to be created
                 pass
+            else:
+                # Shelf exists, check to see if the pot already exists
+                pot = shelf.pot(possible_plant.pot)
+
+                if pot is None:
+                    # Pot does not exist
+                    # Get the current state of the pot on the database
+                    snapshot = self.db_interface.read_snapshot(shelf.id, possible_plant.pot)
+                    pot = self.create_pot(shelf, possible_plant.pot, snapshot)
+                    print(f"Added pot {pot.id} in shelf {shelf.id} with sensors: moisture ({pot.moisture_sensor.id}), nitrogen ({pot.nitrogen_sensor.id}, ph ({pot.ph_sensor.id}).")
+
 
 
 def main() -> None:
