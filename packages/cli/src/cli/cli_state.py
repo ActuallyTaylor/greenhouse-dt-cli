@@ -34,6 +34,9 @@ class CLIState:
         self.sim_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds()), self.step)
         self.last_timer_count = 0
 
+        # Immediately send a snapshot for network scanning to pick up
+        self.send_snapshot()
+
     def step(self):
         # Step the model one time step forward
         self.plant_model.step()
@@ -64,6 +67,9 @@ class CLIState:
         # Update the CLI state's stress
         self.stress = self.plant_model.stress()
 
+        self.send_snapshot()
+
+    def send_snapshot(self):
         snapshot = PlantSnapshot(self.shelf_id,
                                  self.pot_id,
                                  self.stress,
@@ -79,6 +85,7 @@ class CLIState:
             self.db_interface.write_snapshot(snapshot)
         except DBConnectionError:
             self.db_connected = False
+
 
     def get_health(self) -> float:
         return self.stress
