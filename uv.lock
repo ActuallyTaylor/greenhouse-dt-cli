@@ -213,6 +213,7 @@ dependencies = [
     { name = "dotenv" },
     { name = "greenhouse-lib" },
     { name = "influxdb-client" },
+    { name = "requests" },
 ]
 
 [package.metadata]
@@ -221,6 +222,7 @@ requires-dist = [
     { name = "dotenv", specifier = ">=0.9.9" },
     { name = "greenhouse-lib", editable = "packages/greenhouse_lib" },
     { name = "influxdb-client", specifier = ">=1.50.0" },
+    { name = "requests", specifier = ">=2.34.2" },
 ]
 
 [[package]]

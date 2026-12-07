@@ -155,7 +155,7 @@ class InfluxDBInterface:
 
         query = f"""
         from(bucket: "greenhouse")
-          |> range(start: -24h)
+          |> range(start: -10s)
           |> group(columns: ["shelf", "pot"])
           |> last()
           |> keep(columns: ["shelf", "pot", "_time"])

@@ -264,6 +264,14 @@ class PlantModel:
         # Update the growth strategy with our new nitrogen and moisture guesses.
         self.action_strategy.update(self.environment)
 
+    def apply_decision(self, decisions: DecisionOutput):
+        """
+        Applies a decision from an external source.
+        :param decisions: The decision to apply to the plant model
+        """
+        # Update the environment with the decisions we just made.
+        self.environment = self.growth_strategy.apply_decision(decisions, self.environment)
+
     def decide(self) -> DecisionOutput:
         """
         Decide what controls the plant currently needs

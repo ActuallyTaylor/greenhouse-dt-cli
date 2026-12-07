@@ -141,19 +141,22 @@ class DigitalTwin:
                 else:
                     print(f"Failed to retrieve light for pot {pot.id} on shelf {shelf.id}")
 
-            average_temperature = total_temperature / total_temperature_measurements
-            average_humidity = total_humidity / total_humidity_measurements
-
             if shelf.temp_humid_sensor:
-                if average_temperature != shelf.temp_humid_sensor.temperature_value:
-                    shelf.temp_humid_sensor.temperature_value = average_temperature
-                else:
-                    print(f"Temperature has not changed for shelf {shelf.id}")
+                if total_temperature_measurements > 0:
+                    average_temperature = total_temperature / total_temperature_measurements
 
-                if average_humidity != shelf.temp_humid_sensor.humidity_value:
-                    shelf.temp_humid_sensor.humidity_value = average_humidity
-                else:
-                    print(f"Humidity has not changed for shelf {shelf.id}")
+                    if average_temperature != shelf.temp_humid_sensor.temperature_value:
+                        shelf.temp_humid_sensor.temperature_value = average_temperature
+                    else:
+                        print(f"Temperature has not changed for shelf {shelf.id}")
+
+                if total_humidity_measurements > 0:
+                    average_humidity = total_humidity / total_humidity_measurements
+
+                    if average_humidity != shelf.temp_humid_sensor.humidity_value:
+                        shelf.temp_humid_sensor.humidity_value = average_humidity
+                    else:
+                        print(f"Humidity has not changed for shelf {shelf.id}")
             else:
                 print(f"Not updating temperature and humidity for shelf {shelf.id}, no sensor created")
 

@@ -1,9 +1,12 @@
 from datetime import datetime, timedelta
 
+from cli.api_interface import APIInterface
 from greenhouse_lib import GLOBAL_DAY_LENGTH
 from greenhouse_lib.db_interface import  DBConnectionError, InfluxDBInterface, PlantSnapshot
-from greenhouse_lib.model.models import PlantModel
+from greenhouse_lib.model.models import PlantModel, DecisionOutput, PumpControlOutput
 from greenhouse_lib.repeat_timer_task import RepeatTimerTask
+
+from greenhouse_lib.simulation_parameters import water_pump_parameters, nutrient_pump_parameters
 
 
 class CLIState:
@@ -20,7 +23,8 @@ class CLIState:
         # Set the initial stress value.
         self.stress = self.plant_model.stress()
 
-        self.pump_until = datetime.now()
+        self.pump_water_until = datetime.now()
+        self.pump_nutrient_until = datetime.now()
 
         self.run = False
 
@@ -34,12 +38,35 @@ class CLIState:
         # Step the model one time step forward
         self.plant_model.step()
 
+        # Get the decision that was made by the digital twin
+        water_decision, nutrient_decision = APIInterface().get_available_decisions(self.shelf_id, self.pot_id)
+        light_status = APIInterface().get_light_status()
+
+        if water_decision is None:
+            water_decision = PumpControlOutput.NONE
+
+        if nutrient_decision is None:
+            nutrient_decision = PumpControlOutput.NONE
+
+        if light_status is None:
+            light_status = False
+
+        decision = DecisionOutput(water_decision, nutrient_decision, light_status)
+
+        self.plant_model.apply_decision(decision)
+
+        if water_decision is not PumpControlOutput.NONE:
+            self.pump_water_until = datetime.now() + timedelta(seconds=water_decision.value)
+
+        if nutrient_decision is not PumpControlOutput.NONE:
+            self.pump_nutrient_until = datetime.now() + timedelta(seconds=nutrient_decision.value)
+
         # Update the CLI state's stress
         self.stress = self.plant_model.stress()
 
         snapshot = PlantSnapshot(self.shelf_id,
-                                 self.pot_id, 
-                                 self.stress, 
+                                 self.pot_id,
+                                 self.stress,
                                  self.plant_model.environment.temperature,
                                  self.plant_model.environment.relative_humidity,
                                  self.plant_model.environment.nitrogen,
@@ -69,11 +96,13 @@ class CLIState:
     def water(self):
         new_moisture = self.plant_model.environment.moisture + 0.2
         self.plant_model.update(moisture=new_moisture)
-        self.pump_until = datetime.now() + timedelta(seconds=3)
+        self.pump_water_until = datetime.now() + timedelta(seconds=3)
 
     def fertilize(self):
         new_nitrogen = self.plant_model.environment.nitrogen + 0.5
         self.plant_model.update(nitrogen=new_nitrogen)
+        self.pump_nutrient_until = datetime.now() + timedelta(seconds=3)
+
 
     def stop_sim(self): 
         self.sim_timer.kill()

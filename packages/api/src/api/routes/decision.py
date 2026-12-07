@@ -6,7 +6,7 @@ from api.api import api_instance
 
 decision_bp = APIBlueprint('decision_api', __name__)
 
-@decision_bp.get('/api/decision')
+@decision_bp.get('/api/decisions/pumps')
 @decision_bp.input(DecisionInput, location='query')
 @decision_bp.output(DecisionOutput, status_code=200)
 def get_decision_for_pot(query_data: dict):
