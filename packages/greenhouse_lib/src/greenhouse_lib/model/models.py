@@ -154,11 +154,11 @@ class GrowthStrategy:
 
 
 class PlantModelTuner:
-    light_impact: float = 0.25
-    nitrogen_impact: float = 2
-    moisture_impact: float = 2
-    vpd_impact: float = 0.5
-    ph_impact: float = 0.25
+    light_impact: float = 0.2
+    nitrogen_impact: float = 3
+    moisture_impact: float = 3
+    vpd_impact: float = 0.35
+    ph_impact: float = 0.2
 
 
 class PlantModel:
@@ -231,10 +231,15 @@ class PlantModel:
 
         light_deviation = abs(
             deviation(percentage_out_of_range(self.environment.light, self.plant.light.min, self.plant.light.max)))
+        
         nitrogen_deviation = abs(deviation(
             percentage_out_of_range(self.environment.nitrogen, self.plant.nitrogen.min, self.plant.nitrogen.max)))
+        
         moisture_deviation = abs(deviation(
             percentage_out_of_range(self.environment.moisture, self.plant.moisture.min, self.plant.moisture.max)))
+        moisture_deviation += min(5, (0.5 * self.environment.moisture) ** -1) if self.environment.moisture > 0 else 5
+        # smoothly adds more penalty for nearing zero water
+
         ph_deviation = abs(
             deviation(percentage_out_of_range(self.environment.ph_level, self.plant.ph.min, self.plant.ph.max)))
 

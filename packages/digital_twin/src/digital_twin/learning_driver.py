@@ -1,6 +1,7 @@
-from collections import namedtuple
+from collections import namedtuple, deque
 from typing import Callable
 import random
+import math
 
 import torch
 from torch import optim, tensor
@@ -12,7 +13,7 @@ from greenhouse_lib.model.action.deep_q import DeepQActionStrategy, make_state_t
 from greenhouse_lib.model.depletion.basic_strategy import BasicDepletionStrategy
 from greenhouse_lib.model.growth.basic_strategy import BasicGrowthStrategy
 from greenhouse_lib.reward_function import consumption_reward as reward_fn
-from digital_twin.twin import nutrient_pump_parameters, water_pump_parameters, tomato_parameters
+from digital_twin.twin import nutrient_pump_parameters, short_nutrient_pump_parameters, water_pump_parameters, tomato_parameters
 
 import matplotlib.pyplot as plt
 
@@ -20,14 +21,12 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 
 BATCH_SIZE = 100
 GAMMA = 0.99
-TAU = 5e-3
-LEARN_RATE = 2e-3
+TAU = 0.1
+LEARN_RATE = 5e-3
 
 EVAL_SAMPLES = 5
 
 Transition = namedtuple('Transition',('state', 'action', 'next_state', 'reward'))
-
-
 
 class DQNTrainer:
     def __init__(self, 
@@ -49,9 +48,9 @@ class DQNTrainer:
         self.temperature = 0
         self.temperature_scheduler = temperature_scheduler
 
-        self.memory: list[Transition] = []
+        self.memory: deque[Transition] = deque(maxlen=10000)
 
-    def explore(self, max_len: int = 500, plot_stats: bool = False) -> tuple[float, int]:
+    def explore(self, max_len: int = 200, plot_stats: bool = False) -> tuple[float, int]:
         n_steps = 0
         
         state = self.plant.environment
@@ -68,21 +67,24 @@ class DQNTrainer:
         stress_timeline = []
         water_actions = []
         nutrient_actions = []
+        choices = []
+        rewards = []
 
         stress = self.plant.stress()
         total_reward = 0.0
         episode_ended = False
         while not episode_ended and n_steps < max_len:
             n_steps += 1
-            stress_timeline.append(self.plant.stress())
+            stress_timeline.append(self.plant.stress() * 5)
 
             choice, choice_index = self.action_network.decide_debug(epsilon=self.epsilon, temperature=self.temperature)
+            choices.append(choice_index * 10)
 
             # water_actions.append(choice.water_pump.value)
             # nutrient_actions.append(choice.nutrient_pump.value)
 
             self.plant.step()
-            # next_state = self.plant.growth_strategy.apply_decision(choice, self.plant.environment)
+            next_state = self.plant.growth_strategy.apply_decision(choice, self.plant.environment)
             
             water_actions.append(self.plant.environment.moisture)
             nutrient_actions.append(self.plant.environment.nitrogen)
@@ -100,6 +102,8 @@ class DQNTrainer:
                 reward = reward_fn(stress, new_stress, choice.water_pump.value, choice.nutrient_pump.value)
             stress = new_stress
 
+            rewards.append(reward)
+
             self.memory.append(Transition(
                 make_state_tensor(state), 
                 tensor([choice_index]), 
@@ -114,7 +118,10 @@ class DQNTrainer:
             plt.plot(water_actions)
             plt.plot(nutrient_actions)
             plt.plot(stress_timeline)
-            plt.savefig(f"trajectory_{round(datetime.now().timestamp())}.png")
+            # plt.plot(choices)
+            plt.plot(rewards)
+            plt.grid(True)
+            plt.savefig(f"progress/trajectory_{round(datetime.now().timestamp())}.png")
             plt.clf()
 
         self.plant.environment.update(
@@ -135,64 +142,63 @@ class DQNTrainer:
         lengths = []
 
         for i in range(n_episodes):
-            episode_reward, episode_length = self.explore(plot_stats=i % 100 == 0)
-            # rewards.append(episode_reward)
+            episode_reward, episode_length = self.explore(plot_stats=i % 250 == 0)
 
-            if i % 10 == 0:
+            if i % 100 == 0:
                 print(i, round(episode_reward, 2), episode_length)
 
-            transitions = random.sample(self.memory, BATCH_SIZE)
+            if len(self.memory) < BATCH_SIZE:
+                print("insufficient memory! no training yet")
+                continue
 
-            batch = Transition(*zip(*transitions))
+            for j in range(10):
 
-            # Compute a mask of non-final states and stack the batch elements
-            # (a final state would've been the one after which simulation ended)
-            non_final_mask = torch.tensor(tuple(map(lambda s: s is not None,
-                                                batch.next_state)), device=device, dtype=torch.bool)
-            non_final_next_states = torch.stack([s for s in batch.next_state
-                                                        if s is not None])
-            
-            state_batch = torch.stack(batch.state)
-            action_batch = torch.stack(batch.action)
-            reward_batch = torch.stack(batch.reward)
+                transitions = random.sample(self.memory, BATCH_SIZE)
 
-            # Compute Q(s_t, a) - the model computes Q(s_t), then we select the
-            # columns of actions taken. These are the actions which would've been taken
-            # for each batch state according to policy_net
-            state_action_values = self.action_network(state_batch).gather(1, action_batch)
+                batch = Transition(*zip(*transitions))
 
-            # Compute V(s_{t+1}) for all next states.
-            # Expected values of actions for non_final_next_states are computed based
-            # on the "older" target_net; selecting their best reward with max(1).values
-            # This is merged based on the mask, such that we'll have either the expected
-            # state value or 0 in case the state was final.
-            next_state_values = torch.zeros(BATCH_SIZE, device=device)
-            with torch.no_grad():
-                next_state_values[non_final_mask] = self.error_network(non_final_next_states).max(1).values
-            # Compute the expected Q values
-            expected_state_action_values = (next_state_values * gamma) + reward_batch
+                # Compute a mask of non-final states and stack the batch elements
+                # (a final state would've been the one after which simulation ended)
+                non_final_mask = torch.tensor(tuple(map(lambda s: s is not None,
+                                                    batch.next_state)), device=device, dtype=torch.bool)
+                non_final_next_states = torch.stack([s for s in batch.next_state
+                                                            if s is not None])
+                
+                state_batch = torch.stack(batch.state)
+                action_batch = torch.stack(batch.action)
+                reward_batch = torch.stack(batch.reward)
 
-            gamma = min(GAMMA, gamma + 0.01)
+                # Compute Q(s_t, a) - the model computes Q(s_t), then we select the
+                # columns of actions taken. These are the actions which would've been taken
+                # for each batch state according to policy_net
+                state_action_values = self.action_network(state_batch).gather(1, action_batch)
 
-            # Compute Huber loss
-            criterion = SmoothL1Loss()
-            loss = criterion(state_action_values, expected_state_action_values.unsqueeze(1))
+                # Compute V(s_{t+1}) for all next states.
+                # Expected values of actions for non_final_next_states are computed based
+                # on the "older" target_net; selecting their best reward with max(1).values
+                # This is merged based on the mask, such that we'll have either the expected
+                # state value or 0 in case the state was final.
+                next_state_values = torch.zeros(BATCH_SIZE, device=device)
+                with torch.no_grad():
+                    next_state_values[non_final_mask] = self.error_network(non_final_next_states).max(1).values
+                # Compute the expected Q values
+                expected_state_action_values = (next_state_values * gamma) + reward_batch
 
-            # Optimize the model
-            self.optimizer.zero_grad()
-            loss.backward()
-            # In-place gradient clipping
-            torch.nn.utils.clip_grad_value_(self.action_network.parameters(), 100)
-            self.optimizer.step()
+                gamma = min(GAMMA, gamma + 0.01)
 
-            target_net_state_dict = self.error_network.state_dict()
-            policy_net_state_dict = self.action_network.state_dict()
-            for key in policy_net_state_dict:
-                target_net_state_dict[key] = policy_net_state_dict[key]*TAU + target_net_state_dict[key]*(1-TAU)
-            self.error_network.load_state_dict(target_net_state_dict)
+                # Compute Huber loss
+                criterion = SmoothL1Loss()
+                loss = criterion(state_action_values, expected_state_action_values.unsqueeze(1))
 
-            self.epsilon = self.epsilon_scheduler(self.epsilon, i)
-            self.temperature = self.temperature_scheduler(self.temperature, i)
+                # Optimize the model
+                self.optimizer.zero_grad()
+                loss.backward()
+                # In-place gradient clipping
+                torch.nn.utils.clip_grad_value_(self.action_network.parameters(), 100)
+                self.optimizer.step()
+
+                self.epsilon = self.epsilon_scheduler(self.epsilon, i)
+                self.temperature = self.temperature_scheduler(self.temperature, i)
 
             with torch.no_grad():
                 sample_reward = 0
@@ -201,6 +207,14 @@ class DQNTrainer:
                     r, l = self.explore()
                     sample_reward += r
                     sample_length += l
+
+                if len(rewards) >= 5 and sample_reward / EVAL_SAMPLES > max(rewards[-5:-1]):
+                    # update the target network if the current policy network outperformed the last 5 iterations
+                    target_net_state_dict = self.error_network.state_dict()
+                    policy_net_state_dict = self.action_network.state_dict()
+                    for key in policy_net_state_dict:
+                        target_net_state_dict[key] = policy_net_state_dict[key]*TAU + target_net_state_dict[key]*(1-TAU)
+                    self.error_network.load_state_dict(target_net_state_dict)
 
                 rewards.append(sample_reward / EVAL_SAMPLES)
                 lengths.append(sample_length / EVAL_SAMPLES)
@@ -220,7 +234,7 @@ def main():
         growth_strategy=BasicGrowthStrategy(
             tomato_parameters, 
             water_pump_parameters, 
-            nutrient_pump_parameters) 
+            short_nutrient_pump_parameters) 
     )
 
     plant.update(
@@ -236,11 +250,11 @@ def main():
         plant, 
         action_dqn, 
         20,
-        epsilon_scheduler=lambda e, i: e * 0.997,
-        temperature_scheduler=lambda t, i: t * 0.997
+        epsilon_scheduler=lambda e, i: 0.5 * (math.cos(i / 300) + 1) * (0.9995 ** i),
+        temperature_scheduler=lambda t, i: max(1, 10 * 0.9995 ** i)
         )
 
-    rewards, lengths = trainer.train(n_episodes=1000)
+    rewards, lengths = trainer.train(n_episodes=5000)
 
     trainer.save(1000)
 
@@ -248,7 +262,7 @@ def main():
     plt.ylabel("Reward")
     plt.plot(rewards)
     plt.plot(lengths)
-    plt.savefig(f"progress{round(datetime.now().timestamp())}.png")
+    plt.savefig(f"progress/progress{round(datetime.now().timestamp())}.png")
 
 if __name__ == "__main__":
     main()

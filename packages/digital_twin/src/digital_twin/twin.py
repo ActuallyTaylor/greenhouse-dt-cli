@@ -37,6 +37,15 @@ nutrient_pump_parameters = PumpPack(
     short=PumpBonuses(nitrogen=ParameterPack(min=0.875, max=2.875), moisture=ParameterPack(min=0.75, max=1.5))
 )
 
+short_nutrient_pump_parameters = PumpPack(
+    # 100 mL, 2.5 ppm into soil
+    long=PumpBonuses(nitrogen=ParameterPack(min=2.1, max=2.9), moisture=ParameterPack(min=1.40, max=1.93)),
+    # 50 mL, 1.25 ppm into soil
+    medium=PumpBonuses(nitrogen=ParameterPack(min=1.05, max=1.45), moisture=ParameterPack(min=0.70, max=0.97)),
+    # 30 mL, 0.75 ppm into soil
+    short=PumpBonuses(nitrogen=ParameterPack(min=0.63, max=0.87), moisture=ParameterPack(min=0.38, max=0.52))
+)
+
 # Assuming 6kg dry weight of soil (1 12 inch pot)
 # 125 ml = 125 g / 6,000 g = 0.02083333333 * 100 = 2.08%
 water_pump_parameters = PumpPack(

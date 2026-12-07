@@ -37,9 +37,11 @@ class DeepQActionStrategy(ActionStrategy, nn.Module):
         self.network = Sequential(
             Linear(6, 12), 
             ReLU(), 
-            Linear(12, 16), 
+            Linear(12, 24), 
             ReLU(), 
-            Linear(16, 16)
+            Linear(24, 20), 
+            ReLU(), 
+            Linear(20, 16)
         )
         self.current_environment = None
 

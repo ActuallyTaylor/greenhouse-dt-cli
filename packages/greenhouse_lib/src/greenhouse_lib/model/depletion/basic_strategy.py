@@ -4,7 +4,7 @@ from greenhouse_lib.model.utility import percentage_out_of_range, vpd, deviation
 
 class BasicDepletionStrategy(DepletionStrategy):
     base_moisture_loss = 0.5  # % per step
-    base_nitrogen_loss = 0.2  # ppm per step
+    base_nitrogen_loss = 0.3  # ppm per step
 
     def __init__(self, plant: PlantParameters, base_moisture_loss: float = 0.5, base_nitrogen_loss: float = 0.2):
         super().__init__(plant)
@@ -27,8 +27,6 @@ class BasicDepletionStrategy(DepletionStrategy):
             percentage_out_of_range(vapor_pressure_deficit, self.plant.vpd.min, self.plant.vpd.max))
 
         # TODO: Move out magic numbers
-
-        print(moisture_deviation)
 
         # Baseline water loss
         water_mult = self.base_moisture_loss
@@ -60,7 +58,7 @@ class BasicDepletionStrategy(DepletionStrategy):
         ### Nitrogen ###
         if nitrogen_deviation > 0:
             # High nitrogen stresses the plant and makes water update slower
-            nitrogen_mult *= max(0.0, 1 - 0.3 * nitrogen_deviation)
+            nitrogen_mult *= max(0.1, 1 - 0.3 * nitrogen_deviation)
 
 
         # Low VPD/light deviations can push multipliers negative, so clamp them before subtracting.
