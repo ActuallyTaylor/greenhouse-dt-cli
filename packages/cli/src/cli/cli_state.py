@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 
+from greenhouse_lib import GLOBAL_DAY_LENGTH
 from greenhouse_lib.db_interface import  DBConnectionError, InfluxDBInterface, PlantSnapshot
 from greenhouse_lib.model.models import PlantModel
 from greenhouse_lib.repeat_timer_task import RepeatTimerTask
@@ -21,13 +22,12 @@ class CLIState:
 
         self.pump_until = datetime.now()
 
-        self.timescale = 3600 # 1 second simulates 1 hour, currently unused
         self.run = False
 
         self.db_interface = InfluxDBInterface()
         self.db_connected = True
 
-        self.sim_timer = RepeatTimerTask(8, self.step)
+        self.sim_timer = RepeatTimerTask(GLOBAL_DAY_LENGTH.total_seconds(), self.step)
         self.last_timer_count = 0
 
     def step(self):

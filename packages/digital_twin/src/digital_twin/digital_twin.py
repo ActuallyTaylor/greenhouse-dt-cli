@@ -1,12 +1,13 @@
-import shelve
 from collections import Counter
-from dataclasses import dataclass
-from zoneinfo import available_timezones
+from datetime import datetime, timedelta
 
+from greenhouse_lib import GLOBAL_DAY_LENGTH
 from greenhouse_lib.db_interface import InfluxDBInterface
 from greenhouse_lib.model.models import PlantModel, PumpControlOutput
 from greenhouse_lib.models import GreenhouseAsset, LightSensorAsset, LightSwitchAsset, ShelfAsset, PotAsset, PumpAsset
 from greenhouse_lib.repeat_timer_task import RepeatTimerTask
+
+LIGHT_BULB_POWER = 500
 
 
 class DigitalTwin:
@@ -26,22 +27,33 @@ class DigitalTwin:
 
     available_decisions: dict[tuple[int, int], tuple[PumpControlOutput, PumpControlOutput]]
 
+    last_run_time: datetime | None = None
+
     def __init__(self):
         self.db_interface = InfluxDBInterface()
 
-        self.step_timer = RepeatTimerTask(1, self.step)
+        self.step_timer = RepeatTimerTask(GLOBAL_DAY_LENGTH.total_seconds(), self.step)
         self.step_timer.run()
 
-        self.light_sensor = LightSensorAsset(id=0, sensor_value=500)
-        self.light_switch = LightSwitchAsset(id=0, power_state=False)
+        self.set_light(True)
 
         self.shelves = []
+        self.available_decisions = {}
+        self.simulations = {}
 
         self.greenhouse = GreenhouseAsset(light_sensor=self.light_sensor, light_switch=self.light_switch, shelves=self.shelves)
 
+
+    def set_light(self, power_state: bool):
+        self.light_sensor = LightSensorAsset(id=0, sensor_value=LIGHT_BULB_POWER if power_state else 0)
+        self.light_switch = LightSwitchAsset(id=0, power_state=power_state)
+
+
     def step(self):
         # Run one loop of the Digital Twin's MAPE-K process
-        pass
+        self.monitor()
+        self.analyze()
+        self.plan_and_execute()
 
     def monitor(self):
         """
@@ -180,8 +192,9 @@ class DigitalTwin:
                     light_decision_votes.append(decision.light_on)
 
         # Count the votes for turning the lights on or off.
-        light_counts = Counter(light_decision_votes)
-        light_decision = sorted(light_decision_votes, key=lambda x: -light_counts[x])[0]
+        if len(light_decision_votes) > 0:
+            light_counts = Counter(light_decision_votes)
+            light_decision = sorted(light_decision_votes, key=lambda x: -light_counts[x])[0]
 
-        # MARK: Adaptive Action -> Adaptive Control
-        self.greenhouse.light_switch.power_state = light_decision
+            # MARK: Adaptive Action -> Adaptive Control
+            self.greenhouse.light_switch.power_state = light_decision

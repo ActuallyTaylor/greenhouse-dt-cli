@@ -171,6 +171,9 @@ class InfluxDBInterface:
                 shelf: int = int(record["shelf"])
                 pot: int = int(record["pot"])
 
-                results.append(ActivePlant(shelf, pot))
+                plant = ActivePlant(shelf, pot)
+
+                if plant not in results:
+                    results.append(plant)
 
         return results
