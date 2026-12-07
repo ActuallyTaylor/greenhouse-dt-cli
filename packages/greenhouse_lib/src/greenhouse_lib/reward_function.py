@@ -4,7 +4,7 @@ def reward(old_stress: float, new_stress: float) -> float:
     the amount the stress has improved.
     Stress is a positive value, but high stress is bad
     """
-    return 5 + (25 * (old_stress - new_stress)) - (new_stress / 2)
+    return 5 + (25 * (old_stress - new_stress)) - (new_stress)
 
 def consumption_reward(old_stress: float, new_stress: float, water_used: int, nutrient_used: int):
     stress_reward = reward(old_stress, new_stress)

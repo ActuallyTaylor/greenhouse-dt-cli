@@ -14,7 +14,8 @@ from greenhouse_lib.model.action.deep_q import DeepQActionStrategy, make_state_t
 from greenhouse_lib.model.depletion.basic_strategy import BasicDepletionStrategy
 from greenhouse_lib.model.growth.basic_strategy import BasicGrowthStrategy
 from greenhouse_lib.reward_function import consumption_reward as reward_fn
-from digital_twin import nutrient_pump_parameters, short_nutrient_pump_parameters, water_pump_parameters, tomato_parameters
+from digital_twin.assets import tomato_parameters, water_pump_parameters, nutrient_pump_parameters, short_nutrient_pump_parameters
+from digital_twin.driver import plot_sim_stats
 
 import matplotlib.pyplot as plt
 
@@ -23,7 +24,7 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 BATCH_SIZE = 100
 GAMMA = 0.99
 TAU = 0.1
-LEARN_RATE = 5e-3
+LEARN_RATE = 1e-2
 
 EVAL_SAMPLES = 5
 
@@ -35,7 +36,7 @@ class DQNTrainer:
                  action_network: DeepQActionStrategy, 
                  stress_threshold: float = 20,
                  epsilon_scheduler: Callable[[float, int], float] = lambda e, i: e, 
-                 temperature_scheduler: Callable[[float, int], float] = lambda t, i: t
+                 temperature_scheduler: Callable[[float, int], float] = lambda t, i: t,
                  ):
         self.plant = plant
         self.action_network = action_network
@@ -79,8 +80,8 @@ class DQNTrainer:
 
             choice, choice_index = self.action_network.decide_debug(epsilon=self.epsilon, temperature=self.temperature)
 
-            # water_actions.append(choice.water_pump.value)
-            # nutrient_actions.append(choice.nutrient_pump.value)
+            # water_actions.append(choice.water_pump.value * 10)
+            # nutrient_actions.append(choice.nutrient_pump.value * 10)
 
             next_state = self.plant.growth_strategy.apply_decision(choice, self.plant.environment)
             self.plant.step()
@@ -133,6 +134,7 @@ class DQNTrainer:
         rewards = []
         lengths = []
 
+
         for i in range(n_episodes):
             episode_reward, episode_length = self.explore(plot_stats=i % 250 == 0)
 
@@ -181,7 +183,7 @@ class DQNTrainer:
                 # Compute Huber loss
                 criterion = SmoothL1Loss()
                 loss = criterion(state_action_values, expected_state_action_values.unsqueeze(1))
-
+                
                 # Optimize the model
                 self.optimizer.zero_grad()
                 loss.backward()
@@ -192,6 +194,7 @@ class DQNTrainer:
                 self.epsilon = self.epsilon_scheduler(self.epsilon, i)
                 self.temperature = self.temperature_scheduler(self.temperature, i)
 
+
             with torch.no_grad():
                 sample_reward = 0
                 sample_length = 0
@@ -200,7 +203,7 @@ class DQNTrainer:
                     sample_reward += r
                     sample_length += l
 
-                if len(rewards) >= 5 and sample_reward / EVAL_SAMPLES > max(rewards[-5:-1]):
+                if len(rewards) >= EVAL_SAMPLES and sample_reward / EVAL_SAMPLES > max(rewards[-EVAL_SAMPLES:-1]):
                     # update the target network if the current policy network outperformed the last 5 iterations
                     target_net_state_dict = self.error_network.state_dict()
                     policy_net_state_dict = self.action_network.state_dict()
@@ -211,19 +214,13 @@ class DQNTrainer:
                 rewards.append(sample_reward / EVAL_SAMPLES)
                 lengths.append(sample_length / EVAL_SAMPLES)
 
+            # if i % 100 == 0:
+            #     print(i, round(rewards[-1], 2), lengths[-1])
+
         return rewards, lengths
 
     def save(self, iteration=None):
         torch.save(self.action_network, f"checkpoint{f"-{iteration}" if iteration is not None else ""}.pt")
-
-def plot_sim_stats(water, nutrient, stress, rewards, filepath = None):
-    plt.plot(water)
-    plt.plot(nutrient)
-    plt.plot(stress)
-    plt.plot(rewards)
-    plt.grid(True)
-    plt.savefig(f"progress/trajectory_{round(datetime.now().timestamp())}.png" if filepath is None else filepath)
-    plt.clf()
 
 def setup_plant(action_strategy: ActionStrategy) -> PlantModel:
     plant = PlantModel(
@@ -234,7 +231,7 @@ def setup_plant(action_strategy: ActionStrategy) -> PlantModel:
         growth_strategy=BasicGrowthStrategy(
             tomato_parameters, 
             water_pump_parameters, 
-            nutrient_pump_parameters) 
+            short_nutrient_pump_parameters) 
     )
 
     plant.update(
@@ -255,36 +252,46 @@ def simulate(plant: PlantModel, n_steps: int = 200, output_path = None) -> tuple
     nitrogen = []
     total_reward = 0
     step = 0
+    old_stress = plant.stress()
+
     while step < n_steps:
         step += 1
 
-        stress.append(plant.stress())
+        stress.append(old_stress * 5)
         water.append(plant.environment.moisture)
         nitrogen.append(plant.environment.nitrogen)
 
         decision = plant.decide()
+
+        # water.append(decision.water_pump.value * 10)
+        # nitrogen.append(decision.nutrient_pump.value * 10)
+
         plant.step()
 
         next_stress = plant.stress()
 
         if next_stress < 20:
-            reward = reward_fn(stress[-1], next_stress, decision.water_pump.value, decision.nutrient_pump.value)
+            reward = reward_fn(old_stress, next_stress, decision.water_pump.value, decision.nutrient_pump.value)
+            # reward = reward_fn(old_stress, next_stress, 0, 0)
             rewards.append(reward)
             total_reward += reward
         else:
             rewards.append(-100)
             total_reward += -100
+            break
+
+        old_stress = next_stress
 
     plot_sim_stats(water, nitrogen, stress, rewards, output_path)
     return total_reward, step
 
 def main():
 
-    baseline_plant = setup_plant(BasicActionStrategy(tomato_parameters))
+    # baseline_plant = setup_plant(BasicActionStrategy(tomato_parameters))
 
-    baseline_reward, baseline_lifetime = simulate(baseline_plant, output_path="baseline_plot.png")
+    # baseline_reward, baseline_lifetime = simulate(baseline_plant, output_path="baseline_plot.png")
 
-    print(f"Rule-based Baseline:\n  - Reward: {baseline_reward}\n  - Lifetime: {baseline_lifetime}")
+    # print(f"Rule-based Baseline:\n  - Reward: {baseline_reward}\n  - Lifetime: {baseline_lifetime}")
 
     action_dqn = DeepQActionStrategy()
     
@@ -294,13 +301,13 @@ def main():
         plant, 
         action_dqn, 
         20,
-        epsilon_scheduler=lambda e, i: 0.5 * (math.cos(i / 300) + 1) * (0.9995 ** i),
+        epsilon_scheduler=lambda e, i: ((math.cos(i / 225) + 2) / 3) * (0.9995 ** i),
         temperature_scheduler=lambda t, i: max(1, 10 * 0.9995 ** i)
         )
 
     rewards, lengths = trainer.train(n_episodes=5000)
 
-    trainer.save(1000)
+    trainer.save(5000)
 
     plt.xlabel("Episode")
     plt.ylabel("Reward")
