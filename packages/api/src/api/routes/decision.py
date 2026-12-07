@@ -1,6 +1,8 @@
 from apiflask import APIBlueprint, HTTPError
-from api.api import API
+from reactivex import catch
+
 from api.api_only_models import DecisionOutput, DecisionInput
+from api.api import api_instance
 
 decision_bp = APIBlueprint('decision_api', __name__)
 
@@ -12,7 +14,14 @@ def get_decision_for_pot(query_data: dict):
     pot = query_data['pot']
     shelf = query_data['shelf']
 
-    if decision := API().greenhouse_digital_twin.available_decisions.get((shelf, pot)):
-        return decision
+    # Pop the decision, so multiple calls don't retrieve the same decision. Normally pop will throw an error when a key
+    # does not exist, however the available_decisions dictionary has a default value of None set.
+    try:
+        water, nutrient = api_instance.greenhouse_digital_twin.available_decisions.pop((shelf, pot))
 
-    raise HTTPError(404, message=f'No decision is available for pot {pot} on shelf {shelf}')
+        return {
+            "water_pump_decision": water,
+            "nutrient_pump_decision": nutrient
+        }
+    except KeyError:
+        raise HTTPError(404, message=f'No decision is available for pot {pot} on shelf {shelf}')

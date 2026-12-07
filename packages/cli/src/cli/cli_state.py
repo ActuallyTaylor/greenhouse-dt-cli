@@ -27,7 +27,7 @@ class CLIState:
         self.db_interface = InfluxDBInterface()
         self.db_connected = True
 
-        self.sim_timer = RepeatTimerTask(GLOBAL_DAY_LENGTH.total_seconds(), self.step)
+        self.sim_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds()), self.step)
         self.last_timer_count = 0
 
     def step(self):

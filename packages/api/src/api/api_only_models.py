@@ -1,12 +1,12 @@
 from apiflask import Schema
 from pydantic import BaseModel
-from apiflask.fields import Integer, Boolean
+from apiflask.fields import Integer, Boolean, Enum
 
 from greenhouse_lib.model.models import PumpControlOutput
 
 class DecisionOutput(Schema):
-    water_pump_decision: PumpControlOutput
-    nitrogen_pump_decision: PumpControlOutput
+    water_pump_decisio = Enum[PumpControlOutput](PumpControlOutput, required=True, by_value=True)
+    nutrient_pump_decision = Enum[PumpControlOutput](PumpControlOutput, required=True, by_value=True)
 
 class DecisionInput(Schema):
     pot = Integer(required=True)

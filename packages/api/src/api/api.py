@@ -10,14 +10,6 @@ class API:
     """
     A class that has the API's core run loops. It is accessed through a singleton to prevent duplicated copies.
     """
-    # Singleton configuration
-    instance = None
-
-    def __new__(cls):
-        if cls.instance is None:
-            cls.instance = super().__new__(cls)
-        return cls.instance
-
     # Member variables
     pump_ids = itertools.count(1)
     plant_ids = itertools.count(1)
@@ -61,6 +53,7 @@ class API:
 
     def scan_network(self):
         print("Scanning network...")
+
         active_plants = self.db_interface.read_active_plants()
 
         for possible_plant in active_plants:
@@ -78,7 +71,8 @@ class API:
 
                 print(
                     f"Added pot {pot.id} in shelf {shelf.id} with sensors: temp & humid ({shelf.temp_humid_sensor.id}) moisture ({pot.moisture_sensor.id}), nitrogen ({pot.nitrogen_sensor.id}, ph ({pot.ph_sensor.id}).")
-                pass
+
+                self.greenhouse_digital_twin.add_simulation_for(shelf.id, pot.id, snapshot)
             else:
                 # Shelf exists, check to see if the pot already exists
                 pot = shelf.pot(possible_plant.pot)
@@ -90,3 +84,6 @@ class API:
                     pot = self.create_pot(shelf, possible_plant.pot, snapshot)
                     print(f"Added pot {pot.id} in shelf {shelf.id} with sensors: moisture ({pot.moisture_sensor.id}), nitrogen ({pot.nitrogen_sensor.id}, ph ({pot.ph_sensor.id}).")
 
+                    self.greenhouse_digital_twin.add_simulation_for(shelf.id, pot.id, snapshot)
+
+api_instance = API()

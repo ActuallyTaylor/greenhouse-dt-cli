@@ -1,6 +1,6 @@
 
 from apiflask import APIFlask
-from api.api import API
+from api.api import api_instance
 
 app = APIFlask("greenhouse_dt_api")
 
@@ -14,5 +14,4 @@ app.register_blueprint(light_switch_bp)
 app.register_blueprint(decision_bp)
 
 def main() -> None:
-    api = API()
     app.run()

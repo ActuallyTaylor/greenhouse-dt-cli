@@ -2,13 +2,16 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 from greenhouse_lib import GLOBAL_DAY_LENGTH
-from greenhouse_lib.db_interface import InfluxDBInterface
-from greenhouse_lib.model.models import PlantModel, PumpControlOutput
+from greenhouse_lib.db_interface import InfluxDBInterface, PlantSnapshot
+from greenhouse_lib.model.action.basic_strategy import BasicActionStrategy
+from greenhouse_lib.model.depletion.basic_strategy import BasicDepletionStrategy
+from greenhouse_lib.model.growth.basic_strategy import BasicGrowthStrategy
+from greenhouse_lib.model.models import PlantModel, PumpControlOutput, PlantEnvironment
 from greenhouse_lib.models import GreenhouseAsset, LightSensorAsset, LightSwitchAsset, ShelfAsset, PotAsset, PumpAsset
 from greenhouse_lib.repeat_timer_task import RepeatTimerTask
+from greenhouse_lib.simulation_parameters import tomato_parameters, water_pump_parameters, nutrient_pump_parameters
 
 LIGHT_BULB_POWER = 500
-
 
 class DigitalTwin:
     """
@@ -32,7 +35,7 @@ class DigitalTwin:
     def __init__(self):
         self.db_interface = InfluxDBInterface()
 
-        self.step_timer = RepeatTimerTask(GLOBAL_DAY_LENGTH.total_seconds(), self.step)
+        self.step_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds()), self.step)
         self.step_timer.run()
 
         self.set_light(True)
@@ -48,6 +51,26 @@ class DigitalTwin:
         self.light_sensor = LightSensorAsset(id=0, sensor_value=LIGHT_BULB_POWER if power_state else 0)
         self.light_switch = LightSwitchAsset(id=0, power_state=power_state)
 
+    def add_simulation_for(self, shelf: int, pot: int, snapshot: PlantSnapshot):
+        basic_action_strategy = BasicActionStrategy(tomato_parameters)
+        basic_growth_strategy = BasicGrowthStrategy(tomato_parameters, water_pump_parameters, nutrient_pump_parameters)
+        basic_depletion_strategy = BasicDepletionStrategy(tomato_parameters)
+
+        plant_environment = PlantEnvironment()
+        plant_environment.update(
+            snapshot.temperature,
+            snapshot.humidity,
+            snapshot.nitrogen,
+            snapshot.moisture,
+            snapshot.light,
+            snapshot.ph_level
+        )
+
+        plant_model = PlantModel(tomato_parameters, basic_action_strategy, basic_growth_strategy,
+                                       basic_depletion_strategy, environment=plant_environment)
+
+        self.simulations[(shelf, pot)] = plant_model
+        print(f"Added simulation for plant {pot} on shelf {shelf}")
 
     def step(self):
         # Run one loop of the Digital Twin's MAPE-K process
@@ -76,18 +99,27 @@ class DigitalTwin:
             for pot in shelf.pots:
                 data = self.db_interface.read_snapshot(shelf.id, pot.id)
 
-                if data.moisture and pot.moisture_sensor.sensor_value != data.moisture:
-                    pot.moisture_sensor.sensor_value = data.moisture
+                if data.moisture:
+                    if pot.moisture_sensor.sensor_value != data.moisture:
+                        pot.moisture_sensor.sensor_value = data.moisture
+                    else:
+                        print(f"Moisture has not changed for {pot.id} on shelf {shelf.id}")
                 else:
                     print(f"Failed to retrieve moisture for pot {pot.id} on shelf {shelf.id}")
 
-                if data.nitrogen and pot.nitrogen_sensor.sensor_value != data.nitrogen:
-                    pot.nitrogen_sensor.sensor_value = data.nitrogen
+                if data.nitrogen:
+                    if pot.nitrogen_sensor.sensor_value != data.nitrogen:
+                        pot.nitrogen_sensor.sensor_value = data.nitrogen
+                    else:
+                        print(f"Nitrogen has not changed for {pot.id} on shelf {shelf.id}")
                 else:
                     print(f"Failed to retrieve nitrogen for pot {pot.id} on shelf {shelf.id}")
 
-                if data.ph_level and pot.ph_sensor.sensor_value != data.ph_level:
-                    pot.ph_sensor.sensor_value = data.ph_level
+                if data.ph_level:
+                    if pot.ph_sensor.sensor_value != data.ph_level:
+                        pot.ph_sensor.sensor_value = data.ph_level
+                    else:
+                        print(f"PH Level has not changed for {pot.id} on shelf {shelf.id}")
                 else:
                     print(f"Failed to retrieve the ph level for pot {pot.id} on shelf {shelf.id}")
 
@@ -115,9 +147,13 @@ class DigitalTwin:
             if shelf.temp_humid_sensor:
                 if average_temperature != shelf.temp_humid_sensor.temperature_value:
                     shelf.temp_humid_sensor.temperature_value = average_temperature
+                else:
+                    print(f"Temperature has not changed for shelf {shelf.id}")
 
                 if average_humidity != shelf.temp_humid_sensor.humidity_value:
                     shelf.temp_humid_sensor.humidity_value = average_humidity
+                else:
+                    print(f"Humidity has not changed for shelf {shelf.id}")
             else:
                 print(f"Not updating temperature and humidity for shelf {shelf.id}, no sensor created")
 
@@ -187,6 +223,7 @@ class DigitalTwin:
                     decision = simulation.decide()
 
                     # MARK: Adaptive Action -> Adaptive Control
+                    print(f"Setting decision for plant {pot.id} on shelf {shelf.id}: water: {decision.water_pump}, nutrient: {decision.nutrient_pump}")
                     self.available_decisions[(shelf.id, pot.id)] = (decision.water_pump, decision.nutrient_pump)
 
                     light_decision_votes.append(decision.light_on)

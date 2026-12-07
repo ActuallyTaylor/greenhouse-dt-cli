@@ -43,7 +43,7 @@ class PumpBonuses:
         self.moisture = moisture
 
 
-class PumpControlOutput(Enum):
+class PumpControlOutput(int, Enum):
     NONE = 0
     SHORT = 1
     MEDIUM = 2
