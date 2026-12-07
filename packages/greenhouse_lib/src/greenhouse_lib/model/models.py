@@ -91,6 +91,14 @@ class PlantEnvironment:
     # Current ph level of the soil (0-14)
     ph_level: float | int = 0
 
+    def __repr__(self) -> str:
+        return (f"Temperature: {self.temperature:.1f} °C\n"
+                f"Humidity: {self.relative_humidity:.0f}%\n"
+                f"Light: {self.light:.1f} µmol/m²/s\n"
+                f"Moisture: {self.moisture:.0f}%\n"
+                f"Nitrogen: {self.nitrogen:.1f} ppm\n"
+                f"PH Level: {self.ph_level:.1f}\n")
+
     def update(self, temperature: float | int | None, humidity: float | int | None, nitrogen: float | int | None,
                moisture: float | int | None, light: float | int | None, ph_level: float | int | None):
         if temperature is not None:

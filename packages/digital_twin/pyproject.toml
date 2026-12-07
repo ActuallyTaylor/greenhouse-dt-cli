@@ -8,7 +8,10 @@ authors = [
     { name = "Reid Taylor", email = "reidtaylor1126@gmail.com" }
 ]
 requires-python = ">=3.14"
-dependencies = ["greenhouse-lib"]
+dependencies = [
+    "greenhouse-lib",
+    "matplotlib>=3.11.2",
+]
 
 [project.scripts]
 digital_twin = "digital_twin:main"

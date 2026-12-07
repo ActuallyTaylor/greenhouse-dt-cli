@@ -14,7 +14,7 @@ from greenhouse_lib.model.action.deep_q import DeepQActionStrategy, make_state_t
 from greenhouse_lib.model.depletion.basic_strategy import BasicDepletionStrategy
 from greenhouse_lib.model.growth.basic_strategy import BasicGrowthStrategy
 from greenhouse_lib.reward_function import consumption_reward as reward_fn
-from digital_twin.twin import nutrient_pump_parameters, short_nutrient_pump_parameters, water_pump_parameters, tomato_parameters
+from digital_twin import nutrient_pump_parameters, short_nutrient_pump_parameters, water_pump_parameters, tomato_parameters
 
 import matplotlib.pyplot as plt
 
