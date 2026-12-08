@@ -1,22 +1,16 @@
+from apiflask import Schema
 from pydantic import BaseModel
+from apiflask.fields import Integer, Boolean, Enum
 
-from greenhouse_lib.models import ActuatorAsset
+from greenhouse_lib.model.models import PumpControlOutput
 
+class DecisionOutput(Schema):
+    water_pump_decision = Enum[PumpControlOutput](PumpControlOutput, required=True, by_value=True)
+    nutrient_pump_decision = Enum[PumpControlOutput](PumpControlOutput, required=True, by_value=True)
 
-class ApiPotAsset(BaseModel):
-    id: int
-    plant: int
-    moisture_sensor: int
-    moisture: float
-    pump: int
-    health_sensor: int
+class DecisionInput(Schema):
+    pot = Integer(required=True)
+    shelf = Integer(required=True)
 
-
-class ApiPumpAsset (ActuatorAsset):
-    pot: int
-
-
-class ApiShelfAsset(BaseModel):
-    id: int
-    temp_humid_sensor: int
-    pots: list[int]
+class LightSwitchOutput(Schema):
+    power_state = Boolean(required=True)

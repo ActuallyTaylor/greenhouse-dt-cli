@@ -1,19 +1,9 @@
-from enum import Enum
-
 from pydantic import BaseModel
-
-
-class PlantHealthState(int, Enum):
-    HEALTHY = 0
-    UNHEALTHY = 1
-    DEAD = 2
 
 
 class PlantAsset(BaseModel):
     id: int
     family: str
-    ndvi: float
-    health_state: PlantHealthState
 
 
 class PotAsset(BaseModel):
@@ -55,16 +45,23 @@ class LightSwitchAsset (ActuatorAsset):
     pass
 
 class PumpAsset (ActuatorAsset):
-    pot: PotAsset
+    pass
 
 class ShelfAsset(BaseModel):
     id: int
     temp_humid_sensor: TempHumiditySensorAsset | None
     pots: list[PotAsset]
 
+    def pot(self, id: int) -> PotAsset | None:
+        return next((pot for pot in self.pots if pot.id == id), None)
+
 
 class GreenhouseAsset(BaseModel):
     light_sensor: LightSensorAsset
     light_switch: LightSwitchAsset
     shelves: list[ShelfAsset]
+
+    def shelf(self, id: int) -> ShelfAsset | None:
+        return next((shelf for shelf in self.shelves if shelf.id == id), None)
+
     

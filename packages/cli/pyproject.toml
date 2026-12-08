@@ -13,6 +13,7 @@ dependencies = [
     "dotenv>=0.9.9",
     "greenhouse-lib",
     "influxdb-client>=1.50.0",
+    "requests>=2.34.2",
 ]
 
 [project.scripts]

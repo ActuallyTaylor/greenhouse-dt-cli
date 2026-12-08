@@ -1,6 +1,7 @@
 from collections import Counter
 from datetime import datetime, timedelta
 
+from greenhouse_lib import GLOBAL_DAY_LENGTH
 from greenhouse_lib.db_interface import InfluxDBInterface, PlantSnapshot
 from greenhouse_lib.model.action.basic_strategy import BasicActionStrategy
 from greenhouse_lib.model.depletion.basic_strategy import BasicDepletionStrategy
@@ -9,7 +10,9 @@ from greenhouse_lib.model.models import PlantModel, PumpControlOutput, PlantEnvi
     ParameterPack, PlantParameters
 from greenhouse_lib.models import GreenhouseAsset, LightSensorAsset, LightSwitchAsset, ShelfAsset, PotAsset, PumpAsset
 from greenhouse_lib.repeat_timer_task import RepeatTimerTask
+from greenhouse_lib.simulation_parameters import tomato_parameters, water_pump_parameters, nutrient_pump_parameters
 
+LIGHT_BULB_POWER = 500
 
 # MARK: Plant Definitions
 tomato_parameters = PlantParameters(
@@ -81,7 +84,7 @@ class DigitalTwin:
     def __init__(self):
         self.db_interface = InfluxDBInterface()
 
-        self.step_timer = RepeatTimerTask(10, self.step)
+        self.step_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds()), self.step)
         self.step_timer.run()
 
         self.set_light(True)
@@ -94,7 +97,7 @@ class DigitalTwin:
 
 
     def set_light(self, power_state: bool):
-        self.light_sensor = LightSensorAsset(id=0, sensor_value=500 if power_state else 0)
+        self.light_sensor = LightSensorAsset(id=0, sensor_value=LIGHT_BULB_POWER if power_state else 0)
         self.light_switch = LightSwitchAsset(id=0, power_state=power_state)
 
     def add_simulation_for(self, shelf: int, pot: int, snapshot: PlantSnapshot):

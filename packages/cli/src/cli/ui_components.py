@@ -17,7 +17,7 @@ class SimStats(Frame):
                          screen.height * 2 // 5, 
                          screen.width * 1 // 4,
                          x=screen.width * 3 // 4,
-                         y=screen.height * 1 // 8,
+                         y=(screen.height * 1 // 8) - 1,
                          can_scroll=False,
                          title="Simulator Stats"
                          )
@@ -157,7 +157,9 @@ class Controls(Frame):
         self.db_warning.text = "" if self.state.db_connected else "! WARNING: DB connection failed !"
 
 class PumpSprite(Sprite):
-    def __init__(self, screen, path, state: CLIState):
+    def __init__(self, screen, path, state: CLIState, is_nutrient: bool):
+        self.is_nutrient = is_nutrient
+
         self.stopped_frame = ColourImageFile(screen, 
                                     "packages/cli/src/cli/assets/pump_0.png",  
                                     round(screen.height*0.2), 
@@ -173,6 +175,7 @@ class PumpSprite(Sprite):
                             ) 
             for i in range(1, 4)
         ]
+
         self.state = state
         self.anim_frame = 0
         self.frame_interval = 0.2
@@ -190,7 +193,8 @@ class PumpSprite(Sprite):
     def update(self, frame_no):
         super().update(frame_no)
         t = datetime.now()
-        if t < self.state.pump_until:
+        pump_until = self.state.pump_nutrient_until if self.is_nutrient else self.state.pump_water_until
+        if t < pump_until:
             # Animation loop
             if t > self.next_frame_time:
                 self.next_frame_time = t + timedelta(seconds=self.frame_interval)
@@ -239,12 +243,19 @@ class GreenhouseScene(Scene):
         plant_path.jump_to(plant_root[0], plant_root[1])
         plant = PlantSprite(screen, plant_path, state)
         stats = SimStats(screen, state)
-        pump_root = (int(screen.width * 0.875), int(screen.height * 0.65))
-        pump_path = Path()
-        pump_path.jump_to(pump_root[0], pump_root[1])
-        pump = PumpSprite(screen, pump_path, state)
+
+        water_pump_root = (int(screen.width * 0.875), int(screen.height * 0.55))
+        water_pump_path = Path()
+        water_pump_path.jump_to(water_pump_root[0], water_pump_root[1])
+        water_pump = PumpSprite(screen, water_pump_path, state, False)
+
+        nutrient_pump_root = (int(screen.width * 0.875), int(screen.height * 0.80))
+        nutrient_pump_path = Path()
+        nutrient_pump_path.jump_to(nutrient_pump_root[0], nutrient_pump_root[1])
+        nutrient_pump = PumpSprite(screen, nutrient_pump_path, state, True)
+
         controls = Controls(screen, state)
-        effects = [stats, controls, plant, pump]
+        effects = [stats, controls, plant, water_pump, nutrient_pump]
         super().__init__(effects, -1)
 
     def process_event(self, event):

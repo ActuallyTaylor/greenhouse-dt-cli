@@ -23,11 +23,9 @@ flowchart RL
     CLI[CLI]
     GL[Greenhouse Lib]
 
-    DT --> API
-    API --> DT
-
-    API --> CLI
-    CLI --> API
+    API <--> DT
+    
+    API <--> CLI
 
     DT --> GL
     API --> GL
