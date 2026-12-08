@@ -34,6 +34,12 @@ class CLIState:
         self.sim_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds()), self.step)
         self.last_timer_count = 0
 
+        # How often to check for new decisions (Twice as often as we step the sim)
+        self.decision_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds() / 2), self.check_decisions)
+
+        # Send a snapshot three times a day to keep the system up to date
+        self.snapshot_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds() / 3), self.send_snapshot)
+
         # Immediately send a snapshot for network scanning to pick up
         self.send_snapshot()
 
@@ -41,6 +47,13 @@ class CLIState:
         # Step the model one time step forward
         self.plant_model.step()
 
+        # Update the CLI state's stress
+        self.stress = self.plant_model.stress()
+
+        # Send an updated snapshot to the CLI
+        self.send_snapshot()
+
+    def check_decisions(self):
         # Get the decision that was made by the digital twin
         water_decision, nutrient_decision = APIInterface().get_available_decisions(self.shelf_id, self.pot_id)
         light_status = APIInterface().get_light_status()
@@ -63,11 +76,6 @@ class CLIState:
 
         if nutrient_decision is not PumpControlOutput.NONE:
             self.pump_nutrient_until = datetime.now() + timedelta(seconds=nutrient_decision.value)
-
-        # Update the CLI state's stress
-        self.stress = self.plant_model.stress()
-
-        self.send_snapshot()
 
     def send_snapshot(self):
         snapshot = PlantSnapshot(self.shelf_id,
@@ -94,8 +102,13 @@ class CLIState:
         self.run = not self.run
         if self.run:
             self.sim_timer.run()
+            self.decision_timer.run()
+            self.snapshot_timer.run()
         else:
             self.sim_timer.pause()
+            self.decision_timer.pause()
+            self.snapshot_timer.pause()
+
 
     def get_timer(self):
         return self.sim_timer.get_timer()
