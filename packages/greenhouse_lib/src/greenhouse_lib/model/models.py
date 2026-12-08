@@ -177,14 +177,6 @@ class GrowthStrategy:
         pass
 
 
-class PlantModelTuner:
-    light_impact: float = 1
-    nitrogen_impact: float = 1
-    moisture_impact: float = 1
-    vpd_impact: float = 1
-    ph_impact: float = 1
-
-
 class PlantModel:
     """
     A model of a plant that uses growth and depletion strategies
@@ -197,17 +189,14 @@ class PlantModel:
     depletion_strategy: DepletionStrategy
     environment: PlantEnvironment
 
-    tuner: PlantModelTuner
 
     def __init__(self, plant: PlantParameters, action_strategy: ActionStrategy, growth_strategy: GrowthStrategy,
-                 depletion_strategy: DepletionStrategy, environment: PlantEnvironment = PlantEnvironment(),
-                 tuner: PlantModelTuner = PlantModelTuner()):
+                 depletion_strategy: DepletionStrategy, environment: PlantEnvironment = PlantEnvironment()):
         self.plant = plant
         self.action_strategy = action_strategy
         self.growth_strategy = growth_strategy
         self.depletion_strategy = depletion_strategy
         self.environment = environment
-        self.tuner = tuner
 
     def update_with_deltas(self,
                temperature_delta: float | int | None = None,
@@ -305,7 +294,4 @@ class PlantModel:
         vpd_deviation = abs(
             deviation(percentage_out_of_range(vapor_pressure_deficit, self.plant.vpd.min, self.plant.vpd.max)))
 
-        return (self.tuner.light_impact * light_deviation +
-                self.tuner.nitrogen_impact * nitrogen_deviation +
-                self.tuner.moisture_impact * moisture_deviation +
-                self.tuner.vpd_impact * vpd_deviation + ph_deviation)
+        return light_deviation + nitrogen_deviation + moisture_deviation + vpd_deviation + ph_deviation
