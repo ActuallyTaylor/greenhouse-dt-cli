@@ -73,12 +73,12 @@ class CLIState:
         snapshot = PlantSnapshot(self.shelf_id,
                                  self.pot_id,
                                  self.stress,
-                                 self.plant_model.environment.temperature,
-                                 self.plant_model.environment.relative_humidity,
                                  self.plant_model.environment.nitrogen,
                                  self.plant_model.environment.moisture,
                                  self.plant_model.environment.light,
-                                 self.plant_model.environment.ph_level
+                                 self.plant_model.environment.ph_level,
+                                 self.plant_model.environment.temperature,
+                                 self.plant_model.environment.relative_humidity,
                                  )
 
         try:
