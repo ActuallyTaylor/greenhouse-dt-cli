@@ -11,8 +11,8 @@ decision_bp = APIBlueprint('decision_api', __name__)
 @decision_bp.output(DecisionOutput, status_code=200)
 def get_decision_for_pot(query_data: dict):
     """Get the currently available decision for a given pot on a specific shelf"""
-    pot = query_data['pot']
-    shelf = query_data['shelf']
+    pot = int(query_data['pot'])
+    shelf = int(query_data['shelf'])
 
     # Pop the decision, so multiple calls don't retrieve the same decision. Normally pop will throw an error when a key
     # does not exist, however the available_decisions dictionary has a default value of None set.
