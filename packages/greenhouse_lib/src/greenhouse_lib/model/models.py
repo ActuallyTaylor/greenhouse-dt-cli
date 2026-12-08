@@ -101,24 +101,43 @@ class PlantEnvironment:
 
     def update(self, temperature: float | int | None, humidity: float | int | None, nitrogen: float | int | None,
                moisture: float | int | None, light: float | int | None, ph_level: float | int | None):
-        if temperature is not None:
+        if temperature:
             self.temperature = temperature
 
-        if humidity is not None:
+        if humidity:
             self.relative_humidity = humidity
 
-        if nitrogen is not None:
+        if nitrogen:
             self.nitrogen = nitrogen
 
-        if moisture is not None:
+        if moisture:
             self.moisture = moisture
 
-        if light is not None:
+        if light:
             self.light = light
 
-        if ph_level is not None:
+        if ph_level:
             self.ph_level = ph_level
 
+    def apply_delta(self, temperature_delta: float | int | None, humidity_delta: float | None, nitrogen_delta: float | None,
+                    moisture_delta: float | None, light_delta: float | None, ph_delta: float | None):
+        if temperature_delta:
+            self.temperature += temperature_delta
+
+        if humidity_delta:
+            self.relative_humidity += humidity_delta
+
+        if nitrogen_delta:
+            self.nitrogen += nitrogen_delta
+
+        if moisture_delta:
+            self.moisture += moisture_delta
+
+        if light_delta:
+            self.light += light_delta
+
+        if ph_delta:
+            self.ph_level += ph_delta
 
 class ActionStrategy:
     """
@@ -190,7 +209,38 @@ class PlantModel:
         self.environment = environment
         self.tuner = tuner
 
-    def update(self, temperature: float, humidity: float, nitrogen, moisture, light, ph_level):
+    def update_with_deltas(self,
+               temperature_delta: float | int | None = None,
+               humidity_delta: float | int | None = None,
+               nitrogen_delta: float | int | None = None,
+               moisture_delta: float | int | None = None,
+               light_delta: float | int | None = None,
+               ph_level_delta: float | int | None = None
+               ):
+        """
+        Provide the plant model with new true values.
+        :param temperature_delta: A delta to adjust the temperature in degrees Celsius
+        :param humidity_delta: A delta to adjust relative humidity percentage
+        :param nitrogen_delta: A delta to adjust the level of nitrogen in the soil, parts per million (ppm)
+        :param moisture_delta: A delta to adjust relative moisture % of the soil
+        :param light_delta: A delta to adjust the light level in Photosynthetic Photon Flux Density (PPFD), µmol/m²/s.
+        :param ph_level_delta: A delta to adjust the ph level of the soil (0-14)
+        """
+        # Update the environment with the deltas
+        self.environment.apply_delta(temperature_delta, humidity_delta, nitrogen_delta, moisture_delta, light_delta, ph_level_delta)
+
+        # Apply the updated environment to the action strategy
+        self.action_strategy.update(self.environment)
+
+
+    def update(self,
+               temperature: float | int | None = None,
+               humidity: float | int | None = None,
+               nitrogen: float | int | None = None,
+               moisture: float | int | None = None,
+               light: float | int | None = None,
+               ph_level: float | int | None = None
+               ):
         """
         Provide the plant model with new true values.
         :param temperature: The temperature in degrees Celsius
