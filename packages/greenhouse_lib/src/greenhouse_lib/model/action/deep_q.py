@@ -6,7 +6,9 @@ from torch.nn import Sequential, Linear, ReLU
 
 import random
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
+# The models are too small to justify the transfer overhead
+# device = "cuda" if torch.cuda.is_available() else "cpu"
+device = "cpu"
 
 def get_action(index: int) -> tuple[PumpControlOutput, PumpControlOutput]:
     """
@@ -26,7 +28,7 @@ def make_state_tensor(state: PlantEnvironment) -> Tensor:
             state.moisture, 
             state.light, 
             state.ph_level
-        ], dtype=float32)
+        ], dtype=float32, device=device)
 
 class DeepQActionStrategy(ActionStrategy, nn.Module):
     def __init__(self):
@@ -57,7 +59,7 @@ class DeepQActionStrategy(ActionStrategy, nn.Module):
     def decide(self) -> DecisionOutput:
         return self.decide_debug(epsilon=0, temperature=0)[0]
 
-    def decide_debug(self, epsilon: float = 0, temperature: float = 0) -> tuple[DecisionOutput, int]:
+    def decide_debug(self, epsilon: float = 0, temperature: float = 0, print_output: bool = False) -> tuple[DecisionOutput, int]:
         """
         Used by training to get the network output index
         """
@@ -68,6 +70,9 @@ class DeepQActionStrategy(ActionStrategy, nn.Module):
         input = make_state_tensor(self.current_environment).to(device)
         
         output = self.forward(input)
+
+        if print_output:
+            print(output)
 
         if epsilon > 0 and random.random() < epsilon:
             choice = random.randint(0, 15)

@@ -99,8 +99,8 @@ class PlantEnvironment:
                 f"Nitrogen: {self.nitrogen:.1f} ppm\n"
                 f"PH Level: {self.ph_level:.1f}\n")
 
-    def update(self, temperature: float | int | None, humidity: float | int | None, nitrogen: float | int | None,
-               moisture: float | int | None, light: float | int | None, ph_level: float | int | None):
+    def update(self, temperature: float | None, humidity: float | None, nitrogen: float | None,
+               moisture: float | None, light: float | None, ph_level: float | None):
         if temperature is not None:
             self.temperature = temperature
 
@@ -162,11 +162,11 @@ class GrowthStrategy:
 
 
 class PlantModelTuner:
-    light_impact: float = 0.2
-    nitrogen_impact: float = 3
-    moisture_impact: float = 3
-    vpd_impact: float = 0.35
-    ph_impact: float = 0.2
+    light_impact: float = 1
+    nitrogen_impact: float = 2
+    moisture_impact: float = 2
+    vpd_impact: float = 1
+    ph_impact: float = 1
 
 
 class PlantModel:
@@ -239,9 +239,11 @@ class PlantModel:
 
         light_deviation = abs(
             deviation(percentage_out_of_range(self.environment.light, self.plant.light.min, self.plant.light.max)))
+        light_deviation += min(5, (2 * self.environment.light / (self.plant.light.min + self.plant.light.max)) ** -1) if self.environment.moisture > 0 else 5
         
         nitrogen_deviation = abs(deviation(
             percentage_out_of_range(self.environment.nitrogen, self.plant.nitrogen.min, self.plant.nitrogen.max)))
+        nitrogen_deviation += min(5, (0.5 * self.environment.nitrogen) ** -1) if self.environment.nitrogen > 0 else 5
         
         moisture_deviation = abs(deviation(
             percentage_out_of_range(self.environment.moisture, self.plant.moisture.min, self.plant.moisture.max)))
@@ -255,7 +257,12 @@ class PlantModel:
         vpd_deviation = abs(
             deviation(percentage_out_of_range(vapor_pressure_deficit, self.plant.vpd.min, self.plant.vpd.max)))
 
-        return (self.tuner.light_impact * light_deviation +
-                self.tuner.nitrogen_impact * nitrogen_deviation +
-                self.tuner.moisture_impact * moisture_deviation +
-                self.tuner.vpd_impact * vpd_deviation + ph_deviation)
+        light_score = self.tuner.light_impact * light_deviation
+        nitrogen_score = self.tuner.nitrogen_impact * nitrogen_deviation
+        moisture_score = self.tuner.moisture_impact * moisture_deviation
+        vpd_score = self.tuner.vpd_impact * vpd_deviation
+
+        return (light_score +
+                nitrogen_score +
+                moisture_score +
+                vpd_score + ph_deviation)
