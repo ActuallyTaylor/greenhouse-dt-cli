@@ -9,13 +9,9 @@ from greenhouse_lib.model.models import DecisionOutput, PlantEnvironment, PlantM
 from greenhouse_lib.model.plant_util import plant_stress as stress
 from greenhouse_lib.reward_function import consumption_reward as reward_fn
 
-from digital_twin.assets import (
-    STARTING_STATS,
-    DEATH_THRESHOLD,
-    short_nutrient_pump_parameters,
-    tomato_parameters,
-    water_pump_parameters,
-)
+from greenhouse_lib.simulation_parameters import tomato_parameters
+
+DEATH_THRESHOLD = 20
 
 Transition = namedtuple('Transition',('state', 'action', 'next_state', 'reward'))
 

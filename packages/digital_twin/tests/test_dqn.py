@@ -13,11 +13,7 @@ from greenhouse_lib.model.models import ActionStrategy
 from greenhouse_lib.model.plant_model import PlantModel
 from greenhouse_lib.reward_function import consumption_reward as reward_fn
 
-from digital_twin.assets import (
-    short_nutrient_pump_parameters,
-    tomato_parameters,
-    water_pump_parameters,
-)
+from greenhouse_lib.simulation_parameters import tomato_parameters
 
 class DQNTestCase(unittest.TestCase):
 
