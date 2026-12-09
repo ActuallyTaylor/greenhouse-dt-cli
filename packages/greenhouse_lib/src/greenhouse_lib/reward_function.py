@@ -11,6 +11,3 @@ def consumption_reward(old_stress: float, new_stress: float, water_used: int, nu
 
     return stress_reward - 0.8 * ((2 ** water_used) + (2 ** nutrient_used) - 2)
 
-def age_reward(step_number: int, old_stress: float, new_stress: float, water_used: int, nutrient_used: int):
-    reward = consumption_reward(old_stress, new_stress, water_used, nutrient_used)
-    return reward + step_number / 100

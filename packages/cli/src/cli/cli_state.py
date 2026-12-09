@@ -1,158 +1,99 @@
-from collections.abc import Callable
 from datetime import datetime, timedelta
-from threading import Lock, Thread
-from time import sleep
 
-from cli.db_interface import DBConnectionError, InfluxDBInterface, PlantSnapshot
+from cli.api_interface import APIInterface
+from greenhouse_lib import GLOBAL_DAY_LENGTH
+from greenhouse_lib.db_interface import  DBConnectionError, InfluxDBInterface, PlantSnapshot
+from greenhouse_lib.model.models import PlantModel, DecisionOutput, PumpControlOutput
+from greenhouse_lib.repeat_timer_task import RepeatTimerTask
 
+from greenhouse_lib.simulation_parameters import water_pump_parameters, nutrient_pump_parameters
 
-class RepeatTimerTask:
-    """
-    Schedules a repeated task to be triggered every X seconds.
-    Runs in a separate thread to maintain UI responsiveness
-    """
-    def __init__(self, reset_value: int, fn: Callable):
-        self.lock = Lock()
-        self.step_timer = reset_value
-        self.reset_value = reset_value
-        self.fn = fn
-        self.thread = None
-        self.running = False
-        self.alive = True
-
-    def run(self):
-        if self.running or self.thread is not None:
-            self.resume()
-        self.thread = Thread(target=self._cycle)
-        self.thread.start()
-        self.running = True
-
-    def resume(self):
-        with self.lock:
-            self.running = True
-
-    def pause(self):
-        with self.lock:
-            self.running = False
-
-    def get_timer(self) -> int:
-        with self.lock:
-            return self.step_timer
-
-    def kill(self):
-        with self.lock:
-            self.alive = False
-
-    def _cycle(self):
-        while True:
-            with self.lock:
-                if not self.alive:
-                    break
-                if self.running:
-                    self.step_timer -= 1
-                    if self.step_timer == 0:
-                        self.step_timer = self.reset_value
-                        self.fn.__call__()
-
-            sleep(1)
-    
-class DummyStressModel:
-    """
-    Replace this with the real model
-    """
-    def predict(self, temperature, humidity, nitrogen, moisture, light, ph_level):
-        moisture_stress = (12*(moisture - 0.5)) ** 2
-        nitrogen_stress = (nitrogen - 7) ** 2
-        ph_stress = (10*(ph_level - 6.5)) ** 2
-        light_stress = 0 if light > 20 else 20 - light
-
-        return (0.4 * moisture_stress + 0.3 * nitrogen_stress + 0.2 * ph_stress + 0.1 * light_stress)
-
-class DummyDepletionModel:
-    """
-    Replace this with the real model
-    """
-    def update(self, stress, temperature, humidity, nitrogen, moisture, light, ph_level):
-        return {
-            "moisture": moisture - (0.025 / min(1, stress)) - (0 if humidity > moisture else (moisture - humidity) * 0.25), 
-            "nitrogen": nitrogen - (0.25 / min(1, stress))
-        }
 
 class CLIState:
     def __init__(self, 
                     shelf_id: int, 
                     pot_id: int, 
-                    stress_model: DummyStressModel, 
-                    depletion_model: DummyDepletionModel, 
-                    stress: float, 
-                    temperature: float, 
-                    humidity: float, 
-                    nitrogen: float, 
-                    moisture: float, 
-                    light: float, 
-                    ph_level: float
+                    plant_model: PlantModel
                     ):
         self.shelf_id = shelf_id
         self.pot_id = pot_id
-        
-        self.stress_model = stress_model
-        self.depletion_model = depletion_model
 
-        self.stress = stress
-        self.temperature = temperature
-        self.humidity = humidity
-        self.nitrogen = nitrogen
-        self.moisture = moisture
-        self.light = light
-        self.ph_level = ph_level
+        self.plant_model = plant_model
 
-        self.pump_until = datetime.now()
+        # Set the initial stress value.
+        self.stress = self.plant_model.stress()
 
-        self.timescale = 3600 # 1 second simulates 1 hour, currently unused
+        self.pump_water_until = datetime.now()
+        self.pump_nutrient_until = datetime.now()
+
         self.run = False
 
         self.db_interface = InfluxDBInterface()
         self.db_connected = True
 
-        self.sim_timer = RepeatTimerTask(8, self.step)
+        self.sim_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds()), self.step)
         self.last_timer_count = 0
 
+        # How often to check for new decisions (Twice as often as we step the sim)
+        self.decision_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds() / 2), self.check_decisions)
+
+        # Send a snapshot three times a day to keep the system up to date
+        self.snapshot_timer = RepeatTimerTask(int(GLOBAL_DAY_LENGTH.total_seconds() / 3), self.send_snapshot)
+
+        # Immediately send a snapshot for network scanning to pick up
+        self.send_snapshot()
+
     def step(self):
-        self.stress = self.stress_model.predict(
-            self.temperature, 
-            self.humidity, 
-            self.nitrogen, 
-            self.moisture, 
-            self.light, 
-            self.ph_level
-        )
+        # Step the model one time step forward
+        self.plant_model.step()
 
-        resources = self.depletion_model.update(
-            self.stress, 
-            self.temperature, 
-            self.humidity, 
-            self.nitrogen, 
-            self.moisture, 
-            self.light, 
-            self.ph_level
-        )
-        self.nitrogen = resources["nitrogen"]
-        self.moisture = resources["moisture"]
+        # Update the CLI state's stress
+        self.stress = self.plant_model.stress()
 
-        snapshot = PlantSnapshot(self.shelf_id, 
-                                 self.pot_id, 
-                                 self.stress, 
-                                 self.temperature, 
-                                 self.humidity, 
-                                 self.nitrogen, 
-                                 self.moisture, 
-                                 self.light, 
-                                 self.ph_level)
+        # Send an updated snapshot to the CLI
+        self.send_snapshot()
+
+    def check_decisions(self):
+        # Get the decision that was made by the digital twin
+        water_decision, nutrient_decision = APIInterface().get_available_decisions(self.shelf_id, self.pot_id)
+        light_status = APIInterface().get_light_status()
+
+        if water_decision is None:
+            water_decision = PumpControlOutput.NONE
+
+        if nutrient_decision is None:
+            nutrient_decision = PumpControlOutput.NONE
+
+        if light_status is None:
+            light_status = False
+
+        decision = DecisionOutput(water_decision, nutrient_decision, light_status)
+
+        self.plant_model.apply_decision(decision)
+
+        if water_decision is not PumpControlOutput.NONE:
+            self.pump_water_until = datetime.now() + timedelta(seconds=water_decision.value)
+
+        if nutrient_decision is not PumpControlOutput.NONE:
+            self.pump_nutrient_until = datetime.now() + timedelta(seconds=nutrient_decision.value)
+
+    def send_snapshot(self):
+        snapshot = PlantSnapshot(self.shelf_id,
+                                 self.pot_id,
+                                 self.stress,
+                                 self.plant_model.environment.nitrogen,
+                                 self.plant_model.environment.moisture,
+                                 self.plant_model.environment.light,
+                                 self.plant_model.environment.ph_level,
+                                 self.plant_model.environment.temperature,
+                                 self.plant_model.environment.relative_humidity,
+                                 )
 
         try:
             self.db_interface.write_snapshot(snapshot)
         except DBConnectionError:
             self.db_connected = False
+
 
     def get_health(self) -> float:
         return self.stress
@@ -161,18 +102,27 @@ class CLIState:
         self.run = not self.run
         if self.run:
             self.sim_timer.run()
+            self.decision_timer.run()
+            self.snapshot_timer.run()
         else:
             self.sim_timer.pause()
+            self.decision_timer.pause()
+            self.snapshot_timer.pause()
+
 
     def get_timer(self):
         return self.sim_timer.get_timer()
 
     def water(self):
-        self.moisture += 0.2
-        self.pump_until = datetime.now() + timedelta(seconds=3)
+        new_moisture = self.plant_model.environment.moisture + 0.2
+        self.plant_model.update(moisture=new_moisture)
+        self.pump_water_until = datetime.now() + timedelta(seconds=3)
 
     def fertilize(self):
-        self.nitrogen += 0.5
+        new_nitrogen = self.plant_model.environment.nitrogen + 0.5
+        self.plant_model.update(nitrogen=new_nitrogen)
+        self.pump_nutrient_until = datetime.now() + timedelta(seconds=3)
+
 
     def stop_sim(self): 
         self.sim_timer.kill()
