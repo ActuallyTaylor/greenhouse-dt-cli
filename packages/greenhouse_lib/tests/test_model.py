@@ -3,8 +3,8 @@ import unittest
 from greenhouse_lib.model.action.basic_strategy import BasicActionStrategy
 from greenhouse_lib.model.depletion.basic_strategy import BasicDepletionStrategy
 from greenhouse_lib.model.growth.basic_strategy import BasicGrowthStrategy
-from greenhouse_lib.model.models import PlantParameters, ParameterPack, PumpBonuses, PumpPack, PlantEnvironment, \
-    PlantModel
+from greenhouse_lib.model.models import PlantParameters, ParameterPack, PumpBonuses, PumpPack, PlantEnvironment
+from greenhouse_lib.model.plant_model import PlantModel
 import matplotlib.pyplot as plt
 from greenhouse_lib.model.utility import vpd, deviation, percentage_out_of_range
 from greenhouse_lib.models import PotAsset

@@ -1,16 +1,22 @@
 from collections import Counter
 from datetime import datetime, timedelta
+import random
+import torch
 
+from digital_twin.dqn_trainer import DQNTrainer, TrainingMemory
 from greenhouse_lib import GLOBAL_DAY_LENGTH
 from greenhouse_lib.db_interface import InfluxDBInterface, PlantSnapshot
 from greenhouse_lib.model.action.basic_strategy import BasicActionStrategy
 from greenhouse_lib.model.depletion.basic_strategy import BasicDepletionStrategy
+from greenhouse_lib.model.depletion.learning_strategy import LearningDepletionStrategy
 from greenhouse_lib.model.growth.basic_strategy import BasicGrowthStrategy
-from greenhouse_lib.model.models import PlantModel, PumpControlOutput, PlantEnvironment, PumpBonuses, PumpPack, \
+from greenhouse_lib.model.models import PumpControlOutput, PlantEnvironment, PumpBonuses, PumpPack, \
     ParameterPack, PlantParameters
+from greenhouse_lib.model.plant_model import PlantModel
 from greenhouse_lib.models import GreenhouseAsset, LightSensorAsset, LightSwitchAsset, ShelfAsset, PotAsset, PumpAsset
 from greenhouse_lib.repeat_timer_task import RepeatTimerTask
 from greenhouse_lib.simulation_parameters import tomato_parameters, water_pump_parameters, nutrient_pump_parameters
+from greenhouse_lib.training_memory import Transition
 
 LIGHT_BULB_POWER = 500
 
@@ -62,6 +68,13 @@ water_pump_parameters = PumpPack(
     short=PumpBonuses(nitrogen=ParameterPack(min=0, max=0), moisture=ParameterPack(min=0.75, max=1.5))
 )
 
+def train_plant_action_model(trainer: DQNTrainer, plant: PlantModel):
+    is_improvement = trainer.train_and_compare(plant)
+
+    if is_improvement:
+        new_strategy = torch.load(f"checkpoints/checkpoint-{trainer.position[0]}-{trainer.position[1]}.pt", weights_only=False)
+        plant.replace_action_strategy(new_strategy)
+
 class DigitalTwin:
     """
     A digital twin with an internal MAPE-K loop for predicting the health of plants within a physical greenhouse.
@@ -74,6 +87,10 @@ class DigitalTwin:
     shelves: list[ShelfAsset]
 
     greenhouse: GreenhouseAsset
+
+    decision_memory = TrainingMemory()
+
+    learning_depletion_model = LearningDepletionStrategy(tomato_parameters)
 
     simulations: dict[tuple[int, int], PlantModel]
 
@@ -92,6 +109,13 @@ class DigitalTwin:
         self.shelves = []
         self.available_decisions = {}
         self.simulations = {}
+        self.decision_results: dict[tuple[int, int], Transition | None] = {}
+        self.depletion_results: dict[tuple[int, int], PlantEnvironment | None] = {}
+        
+        # slow timer tasks for training depletion/action models
+        self.depletion_tasks = []
+        self.action_tasks = []
+        self.dqn_trainers = []
 
         self.greenhouse = GreenhouseAsset(light_sensor=self.light_sensor, light_switch=self.light_switch, shelves=self.shelves)
 
@@ -120,6 +144,18 @@ class DigitalTwin:
 
         self.simulations[(shelf, pot)] = plant_model
         print(f"Added simulation for plant {pot} on shelf {shelf}")
+
+        depletion_updater = RepeatTimerTask(300, plant_model.train_and_replace_depletion)
+        self.depletion_tasks.append(depletion_updater)
+        depletion_updater.run()
+
+        plant_action_trainer = DQNTrainer((shelf, pot),
+            epsilon_scheduler=lambda e, i: 0.999 ** i,
+            temperature_scheduler=lambda t, i: 5 * (0.9995 ** i))
+        self.dqn_trainers.append(plant_action_trainer)
+        train_action_task = RepeatTimerTask(1500, train_plant_action_model, [plant_action_trainer, plant_model])
+        self.action_tasks.append(train_action_task)
+        train_action_task.run()
 
     def step(self):
         # Run one loop of the Digital Twin's MAPE-K process
@@ -151,6 +187,18 @@ class DigitalTwin:
                 if data.moisture:
                     if pot.moisture_sensor.sensor_value != data.moisture:
                         pot.moisture_sensor.sensor_value = data.moisture
+                        try:
+                            pot_decision_result = self.decision_results[(shelf.id, pot.id)]
+                            if pot_decision_result and pot_decision_result.next_state is None:
+                                # Abusing this data structure to hold onto moisture/nitrogen until we have both
+                                self.decision_results[(shelf.id, pot.id)] = Transition(
+                                    state=pot_decision_result.state, 
+                                    action=pot_decision_result.action, 
+                                    next_state=data.moisture,
+                                    reward=pot_decision_result.reward
+                                )
+                        except KeyError:
+                            pass
                     else:
                         print(f"Moisture has not changed for {pot.id} on shelf {shelf.id}")
                 else:
@@ -159,6 +207,17 @@ class DigitalTwin:
                 if data.nitrogen:
                     if pot.nitrogen_sensor.sensor_value != data.nitrogen:
                         pot.nitrogen_sensor.sensor_value = data.nitrogen
+                        try:
+                            pot_decision_result = self.decision_results[(shelf.id, pot.id)]
+                            if pot_decision_result and pot_decision_result.reward is None:
+                                self.decision_results[(shelf.id, pot.id)] = Transition(
+                                    state=pot_decision_result.state, 
+                                    action=pot_decision_result.action, 
+                                    next_state=pot_decision_result.next_state,
+                                    reward=data.nitrogen
+                                )
+                        except KeyError:
+                            pass
                     else:
                         print(f"Nitrogen has not changed for {pot.id} on shelf {shelf.id}")
                 else:
@@ -189,6 +248,7 @@ class DigitalTwin:
                     total_light_value += data.light
                 else:
                     print(f"Failed to retrieve light for pot {pot.id} on shelf {shelf.id}")
+
 
             if shelf.temp_humid_sensor:
                 if total_temperature_measurements > 0:
@@ -234,7 +294,10 @@ class DigitalTwin:
                 # Get the simulation that corresponds to this shelf and pot
                 simulation = self.simulations.get((shelf.id, pot.id))
 
+
                 if simulation:
+                    old_state = simulation.environment.copy()
+
                     # Analyze the sensors to figure out how far our internal simulation has drifted from the real
                     # values detected by the sensors on the plants.
                     temperature_drift = shelf_temperature - simulation.environment.temperature
@@ -250,6 +313,43 @@ class DigitalTwin:
                     # MARK: Adaptive Action -> Apply drift correction to the parts of the simulation that are incorrect.
                     simulation.update_with_deltas(temperature_drift, humidity_drift, nitrogen_drift, moisture_drift,
                                                   light_drift, ph_drift)
+
+                    try:
+                        pot_decision_result = self.decision_results[(shelf.id, pot.id)]
+                        if pot_decision_result:
+                            if pot_decision_result.next_state is not None and \
+                            pot_decision_result.reward is not None:
+                                self.decision_results[(shelf.id, pot.id)] = None # clear the waiting status
+                                end_moisture = pot_decision_result.next_state
+                                end_nitrogen = pot_decision_result.reward
+                                end_state = simulation.environment.copy()
+                                end_state.update(moisture=end_moisture, nitrogen=end_nitrogen)
+                                water_used = pot_decision_result.action % 4
+                                nutrient_used = pot_decision_result.action // 4
+                                
+                                self.decision_memory.remember_transition(
+                                    pot_decision_result.state,
+                                    (water_used, nutrient_used), 
+                                    end_state
+                                )
+
+                                print(f"Pot {shelf}.{pot} has logged {len(self.decision_memory)}")
+
+                                self.depletion_results[(shelf.id, pot.id)] = end_state      # start waiting for depletion results
+                        else: # if we aren't waiting for a decision result
+                            if simulation.environment != old_state: # and changes have occured
+                                pot_depletion = self.depletion_results[(shelf.id, pot.id)]
+                                if pot_depletion:
+                                    simulation.depletion_teacher.remember(
+                                        pot_depletion,          # use the old (recorded) state here
+                                        simulation.environment, # we can use current env because it was just updated
+                                        eval=random.random() < 0.2  # set aside 20% of recorded values for evaluation
+                                    )
+
+                                    self.depletion_results[(shelf.id, pot.id)] = None
+                    
+                    except KeyError:
+                        pass
 
                     # Update the simulation with the values we have just corrected. This predicts the current state of
                     # the plant, and will allow our plan loop to pick the right actions.
@@ -270,13 +370,19 @@ class DigitalTwin:
                 # Get the simulation that corresponds to this shelf and pot
                 simulation = self.simulations.get((shelf.id, pot.id))
 
+                print(f"deciding on action for plant {shelf}.{pot}...")
+
                 if simulation:
                     # Plan
+                    transition_start = simulation.environment.copy()
                     decision = simulation.decide()
 
                     # MARK: Adaptive Action -> Adaptive Control
                     print(f"Setting decision for plant {pot.id} on shelf {shelf.id}: water: {decision.water_pump}, nutrient: {decision.nutrient_pump}")
                     self.available_decisions[(shelf.id, pot.id)] = (decision.water_pump, decision.nutrient_pump)
+
+                    decision_index = decision.water_pump.value + decision.nutrient_pump.value * 4
+                    self.decision_results[(shelf.id, pot.id)] = Transition(transition_start, decision_index, None, None)
 
                     light_decision_votes.append(decision.light_on)
 

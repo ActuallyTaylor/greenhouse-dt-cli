@@ -3,7 +3,8 @@ from datetime import datetime, timedelta
 from cli.api_interface import APIInterface
 from greenhouse_lib import GLOBAL_DAY_LENGTH
 from greenhouse_lib.db_interface import  DBConnectionError, InfluxDBInterface, PlantSnapshot
-from greenhouse_lib.model.models import PlantModel, DecisionOutput, PumpControlOutput
+from greenhouse_lib.model.models import DecisionOutput, PumpControlOutput
+from greenhouse_lib.model.plant_model import PlantModel
 from greenhouse_lib.repeat_timer_task import RepeatTimerTask
 
 from greenhouse_lib.simulation_parameters import water_pump_parameters, nutrient_pump_parameters
@@ -76,6 +77,8 @@ class CLIState:
 
         if nutrient_decision is not PumpControlOutput.NONE:
             self.pump_nutrient_until = datetime.now() + timedelta(seconds=nutrient_decision.value)
+
+        self.send_snapshot()
 
     def send_snapshot(self):
         snapshot = PlantSnapshot(self.shelf_id,

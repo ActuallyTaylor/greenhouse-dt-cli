@@ -4,3 +4,6 @@
 *.pyc
 secrets/
 .env
+secrets/
+progress/
+*.pt

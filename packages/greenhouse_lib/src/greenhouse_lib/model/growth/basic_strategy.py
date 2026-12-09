@@ -10,7 +10,6 @@ class BasicGrowthStrategy(GrowthStrategy):
         self.water_pump_behavior = water_pump_behavior
         self.nutrient_pump_behavior = nutrient_pump_behavior
 
-
     def apply_decision(self, decision: DecisionOutput, environment: PlantEnvironment) -> PlantEnvironment:
         # Make an explicit copy of the environment, python does this automatically, but it is hidden behavior.
         environment = environment

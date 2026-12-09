@@ -8,11 +8,12 @@ class RepeatTimerTask:
     Schedules a repeated task to be triggered every X seconds.
     Runs in a separate thread to maintain UI responsiveness
     """
-    def __init__(self, reset_value: int, fn: Callable):
+    def __init__(self, reset_value: int, fn: Callable, args: list = []):
         self.lock = Lock()
         self.step_timer = reset_value
         self.reset_value = reset_value
         self.fn = fn
+        self.args = args
         self.thread = None
         self.running = False
         self.alive = True
@@ -47,8 +48,11 @@ class RepeatTimerTask:
                     break
                 if self.running:
                     self.step_timer -= 1
-                    if self.step_timer == 0:
+                    if self.step_timer <= 0:
                         self.step_timer = self.reset_value
-                        self.fn.__call__()
+                        if len(self.args) == 0:
+                            self.fn.__call__()
+                        else:
+                            self.fn.__call__(*self.args)
 
             sleep(1)
