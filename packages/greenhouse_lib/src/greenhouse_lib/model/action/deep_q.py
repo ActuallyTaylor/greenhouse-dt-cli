@@ -1,7 +1,8 @@
+from greenhouse_lib.model.action.util import make_state_tensor
 from greenhouse_lib.model.models import ActionStrategy, DecisionOutput
 from greenhouse_lib.model.models import PlantEnvironment, PumpControlOutput
 import torch
-from torch import float32, nn, Tensor, tensor, argmax, softmax
+from torch import float32, nn, Tensor, argmax, softmax
 from torch.nn import Sequential, Linear, ReLU
 
 import random
@@ -20,17 +21,11 @@ def get_action(index: int) -> tuple[PumpControlOutput, PumpControlOutput]:
 
     return PumpControlOutput(water_index), PumpControlOutput(nutrient_index)
 
-def make_state_tensor(state: PlantEnvironment) -> Tensor:
-    return tensor([
-            state.temperature, 
-            state.relative_humidity, 
-            state.nitrogen, 
-            state.moisture, 
-            state.light, 
-            state.ph_level
-        ], dtype=float32, device=device)
 
 class DeepQActionStrategy(ActionStrategy, nn.Module):
+    """
+    A strategy for making plant decisions based on a (relatively small) Deep-Q neural network
+    """
     def __init__(self):
         super().__init__()
         # Defines a simple network with the following:

@@ -1,5 +1,26 @@
-from greenhouse_lib.model.models import PlantParameters, ParameterPack, PumpBonuses, PumpPack, PlantEnvironment, \
-    PlantModel
+from greenhouse_lib.model.models import PlantParameters, ParameterPack, PumpBonuses, PumpPack, PlantEnvironment
+from greenhouse_lib.model.plant_model import PlantModel
+import random
+
+DEATH_THRESHOLD = 20
+STARTING_STATS = [
+    21,  # temperature
+    60,  # humidity
+    25,  # nitrogen
+    55,  # moisture
+    500, # light
+    6.2  # pH
+]
+
+def varying_stats():
+    return [
+                random.normalvariate(24, 3),  # temperature
+                random.normalvariate(65, 5),  # humidity
+                random.normalvariate(35, 12),  # nitrogen
+                random.normalvariate(70, 10),  # moisture
+                random.normalvariate(550, 50), # light
+                random.normalvariate(6.5, 0.25)  # pH
+            ]
 
 # MARK: Plant Definitions
 tomato_parameters = PlantParameters(

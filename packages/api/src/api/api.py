@@ -30,14 +30,14 @@ class API:
 
         self.greenhouse_digital_twin = DigitalTwin()
 
-    def create_pot(self, shelf: ShelfAsset, pot: int, snapshot: PlantSnapshot) -> PotAsset:
+    def create_pot(self, shelf: ShelfAsset, pot_id: int, snapshot: PlantSnapshot) -> PotAsset:
         pump = PumpAsset(id=next(self.pump_ids), power_state=False)
         plant = PlantAsset(id=next(self.plant_ids), family="tomato")
         moisture_sensor = MoistureSensorAsset(id=next(self.moisture_sensor_ids), sensor_value=snapshot.moisture if snapshot.moisture is not None else 0)
         nitrogen_sensor = NitrogenSensorAsset(id=next(self.nitrogen_sensor_ids), sensor_value=snapshot.nitrogen if snapshot.nitrogen is not None else 0)
         ph_sensor = PHSensorAsset(id=next(self.ph_sensor_ids), sensor_value=snapshot.ph_level if snapshot.ph_level is not None else 0)
 
-        pot = PotAsset(id=pot, plant=plant, pump=pump, moisture_sensor=moisture_sensor, nitrogen_sensor=nitrogen_sensor, ph_sensor=ph_sensor)
+        pot = PotAsset(id=pot_id, plant=plant, pump=pump, moisture_sensor=moisture_sensor, nitrogen_sensor=nitrogen_sensor, ph_sensor=ph_sensor)
         shelf.pots.append(pot)
         return pot
 

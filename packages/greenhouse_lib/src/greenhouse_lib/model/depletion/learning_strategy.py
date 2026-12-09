@@ -8,21 +8,33 @@ class LearningDepletionStrategy(DepletionStrategy):
     nitrogen = 0
 
     base_moisture_loss = 0.5  # % per step
+    _g_base_moisture_loss = 0
     base_nitrogen_loss = 0.2  # ppm per step
+    _g_base_nitrogen_loss = 0
 
     weight_vapor = 1.0
+    _g_weight_vapor = 0
     bias_vapor = 1.0
+    _g_bias_vapor = 0
 
     weight_light_h2o = 1.0
+    _g_weight_light_h2o = 0
     bias_light_h2o = 1.0
+    _g_bias_light_h2o = 0
 
     weight_moisture_h2o_1 = 0.5
+    _g_weight_moisture_h2o_1 = 0
     weight_moisture_h2o_2 = 2.0
+    _g_weight_moisture_h2o_2 = 0
     weight_moisture_h2o_3 = 2.0
+    _g_weight_moisture_h2o_3 = 0
     bias_moisture_h2o = 1.0
+    _g_bias_moisture_h2o = 0
     
     weight_nitrogen_h2o = -0.3
+    _g_weight_nitrogen_h2o = 0
     bias_nitrogen_h2o = 1.0
+    _g_bias_nitrogen_h2o = 0
     
     __wf1 = 0
     __wf2 = 0
@@ -35,10 +47,14 @@ class LearningDepletionStrategy(DepletionStrategy):
     __wf9 = 0
 
     weight_moisture_n2 = 1.0
+    _g_weight_moisture_n2 = 0
     bias_moisture_n2 = 1.0
+    _g_bias_moisture_n2 = 0
 
     weight_light_n2 = 1.0
+    _g_weight_light_n2 = 0
     bias_light_n2 = 1.0
+    _g_bias_light_n2 = 0
 
     __nf1 = 0
     __nf2 = 0
@@ -120,53 +136,101 @@ class LearningDepletionStrategy(DepletionStrategy):
 
         return environment
 
-    def __backprop_moisture(self, moisture_error: float, learn_rate: float = 0.1):
+    def reset_gradients(self):
+        self._g_base_moisture_loss = 0
+        self._g_base_nitrogen_loss = 0
+
+        self._g_weight_vapor = 0
+        self._g_bias_vapor = 0
+
+        self._g_weight_light_h2o = 0
+        self._g_bias_light_h2o = 0
+
+        self._g_weight_moisture_h2o_1 = 0
+        self._g_weight_moisture_h2o_2 = 0
+        self._g_weight_moisture_h2o_3 = 0
+        self._g_bias_moisture_h2o = 0
+        
+        self._g_weight_nitrogen_h2o = 0
+        self._g_bias_nitrogen_h2o = 0
+
+        self._g_weight_moisture_n2 = 0
+        self._g_bias_moisture_n2 = 0
+
+        self._g_weight_light_n2 = 0
+        self._g_bias_light_n2 = 0
+
+    def shrink_gradients(self, factor: float = 0.1):
+        self._g_base_moisture_loss*= factor
+        self._g_base_nitrogen_loss*= factor
+
+        self._g_weight_vapor*= factor
+        self._g_bias_vapor*= factor
+
+        self._g_weight_light_h2o*= factor
+        self._g_bias_light_h2o*= factor
+
+        self._g_weight_moisture_h2o_1*= factor
+        self._g_weight_moisture_h2o_2*= factor
+        self._g_weight_moisture_h2o_3*= factor
+        self._g_bias_moisture_h2o*= factor
+        
+        self._g_weight_nitrogen_h2o*= factor
+        self._g_bias_nitrogen_h2o*= factor
+
+        self._g_weight_moisture_n2*= factor
+        self._g_bias_moisture_n2*= factor
+
+        self._g_weight_light_n2*= factor
+        self._g_bias_light_n2*= factor
+
+
+    def __backprop_moisture(self, moisture_error: float):
         """
         Backpropagates error through the moisture network and updates weights and biases (scaled by the learning rate)
         """
         e9 = moisture_error * self.__wf8
-        self.bias_nitrogen_h2o -= e9 * learn_rate
-        self.weight_nitrogen_h2o -= e9 * self.nitrogen_deviation * learn_rate
+        self._g_bias_nitrogen_h2o += e9
+        self._g_weight_nitrogen_h2o += e9 * self.nitrogen_deviation
 
         e8 = moisture_error * self.__wf9
 
         e5 = e8 * self.__wf4
-        self.bias_moisture_h2o -= e5 * learn_rate
+        self._g_bias_moisture_h2o += e5
 
         if self.moisture_deviation > 0:
-            self.weight_moisture_h2o_2 -= e8 * self.moisture_deviation * learn_rate
-            self.weight_moisture_h2o_1 -= e5 * self.moisture_deviation * learn_rate
+            self._g_weight_moisture_h2o_2 += e8 * self.moisture_deviation
+            self._g_weight_moisture_h2o_1 += e5 * self.moisture_deviation
         elif self.moisture_deviation < 0:
-            self.weight_moisture_h2o_3 -= e5 * self.moisture_deviation * learn_rate
+            self._g_weight_moisture_h2o_3 += e5 * self.moisture_deviation
 
         e4 = e8 * self.__wf5
 
         e3 = e4 * self.__wf2
-        self.bias_light_h2o -= e3 * learn_rate
-        self.weight_light_h2o -= e3 * self.light_deviation * learn_rate
+        self._g_bias_light_h2o += e3
+        self._g_weight_light_h2o += e3 * self.light_deviation
 
         e2 = e4 * self.__wf3
         e1 = e2 * self.base_moisture_loss
-        self.bias_vapor -= e1 * learn_rate
-        self.weight_vapor -= e1 * self.vpd_deviation * learn_rate
+        self._g_bias_vapor += e1
+        self._g_weight_vapor += e1 * self.vpd_deviation
 
         self.base_moisture_loss -= e2 * self.__wf1
 
-
-    def __backprop_nitrogen(self, nitrogen_error: float, learn_rate: float = 0.1):
+    def __backprop_nitrogen(self, nitrogen_error: float):
         e3 = nitrogen_error * self.__nf2
-        self.bias_moisture_n2 -= e3 * learn_rate
-        self.weight_moisture_n2 -= e3 * self.moisture_deviation * learn_rate
+        self._g_bias_moisture_n2 += e3
+        self._g_weight_moisture_n2 += e3 * self.moisture_deviation
 
         e2 = nitrogen_error * self.__nf3
         e1 = e2 * self.base_nitrogen_loss
 
-        self.bias_light_n2 -= e1 * learn_rate
-        self.weight_light_n2 -= e1 *  self.light_deviation * learn_rate
+        self._g_bias_light_n2 += e1
+        self._g_weight_light_n2 += e1
 
-        self.base_nitrogen_loss -= e2 * self.__nf1
+        self._g_base_nitrogen_loss += e2 * self.__nf1
 
-    def backprop(self, environment: PlantEnvironment, learn_rate: float = 0.1):
+    def backprop(self, environment: PlantEnvironment):
         """
         Given a new set of environment stats, calculate the error in the last prediction, 
         propagating it back through the network and while updating weights and biases
@@ -177,5 +241,30 @@ class LearningDepletionStrategy(DepletionStrategy):
         moisture_error = self.h2o_consumed_pred - moisture_actual
         nitrogen_error = self.n2_consumed_pred - nitrogen_actual
 
-        self.__backprop_moisture(moisture_error, learn_rate)
-        self.__backprop_nitrogen(nitrogen_error, learn_rate)
+        self.__backprop_moisture(moisture_error)
+        self.__backprop_nitrogen(nitrogen_error)
+
+    def update_weights(self, learn_rate: float = 0.01):
+        
+        self.base_moisture_loss -= self._g_base_moisture_loss * learn_rate
+        self.base_nitrogen_loss -= self._g_base_nitrogen_loss * learn_rate
+
+        self.weight_vapor -= self._g_weight_vapor * learn_rate
+        self.bias_vapor -= self._g_bias_vapor * learn_rate
+
+        self.weight_light_h2o -= self._g_weight_light_h2o * learn_rate
+        self.bias_light_h2o -= self._g_bias_light_h2o * learn_rate
+
+        self.weight_moisture_h2o_1 -= self._g_weight_moisture_h2o_1 * learn_rate
+        self.weight_moisture_h2o_2 -= self._g_weight_moisture_h2o_2 * learn_rate
+        self.weight_moisture_h2o_3 -= self._g_weight_moisture_h2o_3 * learn_rate
+        self.bias_moisture_h2o -= self._g_bias_moisture_h2o * learn_rate
+        
+        self.weight_nitrogen_h2o -= self._g_weight_nitrogen_h2o * learn_rate
+        self.bias_nitrogen_h2o -= self._g_bias_nitrogen_h2o * learn_rate
+
+        self.weight_moisture_n2 -= self._g_weight_moisture_n2 * learn_rate
+        self.bias_moisture_n2 -= self._g_bias_moisture_n2 * learn_rate
+
+        self.weight_light_n2 -= self._g_weight_light_n2 * learn_rate
+        self.bias_light_n2 -= self._g_bias_light_n2 * learn_rate

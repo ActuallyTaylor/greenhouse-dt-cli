@@ -1,7 +1,8 @@
 from datetime import datetime
 
 from greenhouse_lib.model.utility import vpd, deviation, percentage_out_of_range
-from greenhouse_lib.model.models import ActionStrategy, PlantModel, PlantEnvironment
+from greenhouse_lib.model.models import ActionStrategy, PlantEnvironment
+from greenhouse_lib.model.plant_model import PlantModel
 from greenhouse_lib.model.action.deep_q import DeepQActionStrategy, make_state_tensor
 from greenhouse_lib.model.depletion.basic_strategy import BasicDepletionStrategy
 from greenhouse_lib.model.growth.basic_strategy import BasicGrowthStrategy
