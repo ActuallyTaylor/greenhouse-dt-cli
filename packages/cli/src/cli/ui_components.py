@@ -14,7 +14,7 @@ from cli.ui_theme import UI_THEME
 class SimStats(Frame):
     def __init__(self, screen: Screen, state: CLIState):
         super().__init__(screen,
-                         screen.height * 2 // 5, 
+                         screen.height * 1 // 3, 
                          screen.width * 1 // 4,
                          x=screen.width * 3 // 4,
                          y=(screen.height * 1 // 8) - 1,
@@ -228,9 +228,9 @@ class PlantSprite(Sprite):
 
         health = self.state.get_health()
 
-        if health > 1:
+        if health >= 20:
             self._renderer_dict["default"] = self.img_dead
-        elif health > 0.5:
+        elif health > 10:
             self._renderer_dict["default"] = self.img_unhealthy
         elif health:
             self._renderer_dict["default"] = self.img_healthy

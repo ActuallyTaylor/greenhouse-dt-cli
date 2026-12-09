@@ -184,22 +184,21 @@ class DigitalTwin:
             for pot in shelf.pots:
                 data = self.db_interface.read_snapshot(shelf.id, pot.id)
 
-                changes_occured = False
-
                 if data.moisture:
                     if pot.moisture_sensor.sensor_value != data.moisture:
-                        changes_occured = True
                         pot.moisture_sensor.sensor_value = data.moisture
-                        pot_decision_result = self.decision_results[(shelf.id, pot.id)]
-                        if pot_decision_result and pot_decision_result.next_state is None:
-                            # Abusing this data structure to hold onto moisture/nitrogen until we have both
-                            self.decision_results[(shelf.id, pot.id)] = Transition(
-                                state=pot_decision_result.state, 
-                                action=pot_decision_result.action, 
-                                next_state=data.moisture,
-                                reward=pot_decision_result.reward
-                            )
-
+                        try:
+                            pot_decision_result = self.decision_results[(shelf.id, pot.id)]
+                            if pot_decision_result and pot_decision_result.next_state is None:
+                                # Abusing this data structure to hold onto moisture/nitrogen until we have both
+                                self.decision_results[(shelf.id, pot.id)] = Transition(
+                                    state=pot_decision_result.state, 
+                                    action=pot_decision_result.action, 
+                                    next_state=data.moisture,
+                                    reward=pot_decision_result.reward
+                                )
+                        except KeyError:
+                            pass
                     else:
                         print(f"Moisture has not changed for {pot.id} on shelf {shelf.id}")
                 else:
@@ -207,16 +206,18 @@ class DigitalTwin:
 
                 if data.nitrogen:
                     if pot.nitrogen_sensor.sensor_value != data.nitrogen:
-                        changes_occured = True
                         pot.nitrogen_sensor.sensor_value = data.nitrogen
-                        pot_decision_result = self.decision_results[(shelf.id, pot.id)]
-                        if pot_decision_result and pot_decision_result.reward is None:
-                            self.decision_results[(shelf.id, pot.id)] = Transition(
-                                state=pot_decision_result.state, 
-                                action=pot_decision_result.action, 
-                                next_state=pot_decision_result.next_state,
-                                reward=data.nitrogen
-                            )
+                        try:
+                            pot_decision_result = self.decision_results[(shelf.id, pot.id)]
+                            if pot_decision_result and pot_decision_result.reward is None:
+                                self.decision_results[(shelf.id, pot.id)] = Transition(
+                                    state=pot_decision_result.state, 
+                                    action=pot_decision_result.action, 
+                                    next_state=pot_decision_result.next_state,
+                                    reward=data.nitrogen
+                                )
+                        except KeyError:
+                            pass
                     else:
                         print(f"Nitrogen has not changed for {pot.id} on shelf {shelf.id}")
                 else:
@@ -248,12 +249,6 @@ class DigitalTwin:
                 else:
                     print(f"Failed to retrieve light for pot {pot.id} on shelf {shelf.id}")
 
-                    
-                pot_decision_result = self.decision_results[(shelf.id, pot.id)]
-                if pot_decision_result is None and changes_occured: 
-                    # if we aren't waiting for the results of a decision and there were changes
-                    # (effectively, can we measure natural depletion?)
-                    resulting_env = PlantEnvironment()
 
             if shelf.temp_humid_sensor:
                 if total_temperature_measurements > 0:
@@ -299,7 +294,6 @@ class DigitalTwin:
                 # Get the simulation that corresponds to this shelf and pot
                 simulation = self.simulations.get((shelf.id, pot.id))
 
-                pot_decision_result = self.decision_results[(shelf.id, pot.id)]
 
                 if simulation:
                     old_state = simulation.environment.copy()
@@ -320,38 +314,42 @@ class DigitalTwin:
                     simulation.update_with_deltas(temperature_drift, humidity_drift, nitrogen_drift, moisture_drift,
                                                   light_drift, ph_drift)
 
-                    
-                    if pot_decision_result:
-                        if pot_decision_result.next_state is not None and \
-                        pot_decision_result.reward is not None:
-                            self.decision_results[(shelf.id, pot.id)] = None # clear the waiting status
-                            end_moisture = pot_decision_result.next_state
-                            end_nitrogen = pot_decision_result.reward
-                            end_state = simulation.environment.copy()
-                            end_state.update(moisture=end_moisture, nitrogen=end_nitrogen)
-                            water_used = pot_decision_result.action % 4
-                            nutrient_used = pot_decision_result.action // 4
-                            
-                            self.decision_memory.remember_transition(
-                                pot_decision_result.state,
-                                (water_used, nutrient_used), 
-                                end_state
-                            )
-
-                            self.decision_memory
-
-                            self.depletion_results[(shelf.id, pot.id)] = end_state      # start waiting for depletion results
-                    else: # if we aren't waiting for a decision result
-                        if simulation.environment != old_state: # and changes have occured
-                            pot_depletion = self.depletion_results[(shelf.id, pot.id)]
-                            if pot_depletion:
-                                simulation.depletion_teacher.remember(
-                                    pot_depletion,          # use the old (recorded) state here
-                                    simulation.environment, # we can use current env because it was just updated
-                                    eval=random.random() < 0.2  # set aside 20% of recorded values for evaluation
+                    try:
+                        pot_decision_result = self.decision_results[(shelf.id, pot.id)]
+                        if pot_decision_result:
+                            if pot_decision_result.next_state is not None and \
+                            pot_decision_result.reward is not None:
+                                self.decision_results[(shelf.id, pot.id)] = None # clear the waiting status
+                                end_moisture = pot_decision_result.next_state
+                                end_nitrogen = pot_decision_result.reward
+                                end_state = simulation.environment.copy()
+                                end_state.update(moisture=end_moisture, nitrogen=end_nitrogen)
+                                water_used = pot_decision_result.action % 4
+                                nutrient_used = pot_decision_result.action // 4
+                                
+                                self.decision_memory.remember_transition(
+                                    pot_decision_result.state,
+                                    (water_used, nutrient_used), 
+                                    end_state
                                 )
 
-                                self.depletion_results[(shelf.id, pot.id)] = None
+                                print(f"Pot {shelf}.{pot} has logged {len(self.decision_memory)}")
+
+                                self.depletion_results[(shelf.id, pot.id)] = end_state      # start waiting for depletion results
+                        else: # if we aren't waiting for a decision result
+                            if simulation.environment != old_state: # and changes have occured
+                                pot_depletion = self.depletion_results[(shelf.id, pot.id)]
+                                if pot_depletion:
+                                    simulation.depletion_teacher.remember(
+                                        pot_depletion,          # use the old (recorded) state here
+                                        simulation.environment, # we can use current env because it was just updated
+                                        eval=random.random() < 0.2  # set aside 20% of recorded values for evaluation
+                                    )
+
+                                    self.depletion_results[(shelf.id, pot.id)] = None
+                    
+                    except KeyError:
+                        pass
 
                     # Update the simulation with the values we have just corrected. This predicts the current state of
                     # the plant, and will allow our plan loop to pick the right actions.
@@ -371,6 +369,8 @@ class DigitalTwin:
             for pot in shelf.pots:
                 # Get the simulation that corresponds to this shelf and pot
                 simulation = self.simulations.get((shelf.id, pot.id))
+
+                print(f"deciding on action for plant {shelf}.{pot}...")
 
                 if simulation:
                     # Plan

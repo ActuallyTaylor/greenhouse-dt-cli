@@ -234,45 +234,45 @@ class DQNTrainer:
 
 
             with torch.no_grad():
-                # sample_reward = 0
-                # sample_length = 0
-                # for k in range(EVAL_SAMPLES):
-                #     self.plant.update(*STARTING_STATS)
-                #     r, l = self.explore(override_epsilon=0, override_temp=0)
-                #     sample_reward += r
-                #     sample_length += l
-
-                # if len(rewards) >= EVAL_SAMPLES and sample_reward / EVAL_SAMPLES > max(rewards[-EVAL_SAMPLES:-1]):
-                #     # Update the target network if the current policy network outperformed the last 5 iterations
-                #     target_net_state_dict = self.critic_network.state_dict()
-                #     policy_net_state_dict = self.action_network.state_dict()
-                #     for key in policy_net_state_dict:
-                #         target_net_state_dict[key] = policy_net_state_dict[key]*TAU + target_net_state_dict[key]*(1-TAU)
-                #     self.critic_network.load_state_dict(target_net_state_dict)
-
-                # rewards.append(sample_reward / EVAL_SAMPLES)
-                # lengths.append(sample_length / EVAL_SAMPLES)
-
-                # if rewards[-1] - self.best > 1:
-                #     self.best = rewards[-1]
-                #     self.save(label=f"{self.position[0]-self.position[1]}")
-
                 sample_reward = 0
                 sample_length = 0
-
-                for stats in self.baseline_stats:
-                    initial_env = PlantEnvironment()
-                    initial_env.update(*stats)
-                    r, l = simulate(self.plant, initial_env=initial_env)
+                for k in range(EVAL_SAMPLES):
+                    self.plant.update(*STARTING_STATS)
+                    r, l = self.explore(override_epsilon=0, override_temp=0)
                     sample_reward += r
                     sample_length += l
 
-                rewards.append(sample_reward)
-                lengths.append(sample_length)
+                if len(rewards) >= EVAL_SAMPLES and sample_reward / EVAL_SAMPLES > max(rewards[-EVAL_SAMPLES:-1]):
+                    # Update the target network if the current policy network outperformed the last 5 iterations
+                    target_net_state_dict = self.critic_network.state_dict()
+                    policy_net_state_dict = self.action_network.state_dict()
+                    for key in policy_net_state_dict:
+                        target_net_state_dict[key] = policy_net_state_dict[key]*TAU + target_net_state_dict[key]*(1-TAU)
+                    self.critic_network.load_state_dict(target_net_state_dict)
 
-                if sample_reward > self.best:
-                    self.best = sample_reward
+                rewards.append(sample_reward / EVAL_SAMPLES)
+                lengths.append(sample_length / EVAL_SAMPLES)
+
+                if rewards[-1] - self.best > 1:
+                    self.best = rewards[-1]
                     self.save(label=f"{self.position[0]-self.position[1]}")
+
+                # sample_reward = 0
+                # sample_length = 0
+
+                # for stats in self.baseline_stats:
+                #     initial_env = PlantEnvironment()
+                #     initial_env.update(*stats)
+                #     r, l = simulate(self.plant, initial_env=initial_env)
+                #     sample_reward += r
+                #     sample_length += l
+
+                # rewards.append(sample_reward)
+                # lengths.append(sample_length)
+
+                # if sample_reward > self.best:
+                #     self.best = sample_reward
+                #     self.save(label=f"{self.position[0]-self.position[1]}")
 
             # if i % 100 == 0:
             #     print(i, round(rewards[-1], 2), lengths[-1])
@@ -283,23 +283,24 @@ class DQNTrainer:
         torch.save(self.action_network, f"checkpoints/checkpoint{f"-{label}" if label is not None else ""}.pt")
         torch.save(self.critic_network, f"checkpoints/critic_checkpoint{f"-{label}" if label is not None else ""}.pt")
 
+
     def train_and_compare(self, plant_model: PlantModel) -> bool:
         self.setup(plant_model)
 
         self.train(2000)
 
-        # eval_reward = 0
-        # for stats in self.baseline_stats:
-        #     initial_env = PlantEnvironment()
-        #     initial_env.update(*stats)
-        #     r, l = simulate(self.plant, initial_env=initial_env)
-        #     eval_reward += r
+        eval_reward = 0
+        for stats in self.baseline_stats:
+            initial_env = PlantEnvironment()
+            initial_env.update(*stats)
+            r, l = simulate(self.plant, initial_env=initial_env)
+            eval_reward += r
 
-        # if eval_reward > self.baseline_reward:
-        #     return True
-
-        if self.best > self.baseline_reward:
+        if eval_reward > self.baseline_reward:
             return True
+
+        # if self.best > self.baseline_reward:
+        #     return True
 
         return False
         
